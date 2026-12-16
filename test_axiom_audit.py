@@ -1,6 +1,7 @@
 """Fail-closed tests for the generic multi-theorem axiom audit."""
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 from axiom_audit import (
@@ -52,6 +53,34 @@ def test_missing_axiom_report_fails_closed() -> None:
     assert missing == ["b"]
     violations = check_reports({"a": ["propext"]}, ["a", "b"])
     assert "missing_report:b" in violations
+
+
+def test_missing_report_from_compiler_fails_closed(tmp_path: Path) -> None:
+    fake_lean = tmp_path / "fake_lean.py"
+    fake_lean.write_text(
+        "import sys\n"
+        "if '--version' in sys.argv:\n"
+        "    print('Lean (fake)')\n"
+        "    raise SystemExit(0)\n"
+        "print(\"'a' does not depend on any axioms\")\n",
+        encoding="utf-8",
+    )
+    target = tmp_path / "Missing.lean"
+    target.write_text(
+        "theorem a : 1 = 1 := rfl\n"
+        "theorem b : 1 = 1 := rfl\n",
+        encoding="utf-8",
+    )
+    result = audit_file(
+        target,
+        repo_root=QED_ROOT,
+        lean_cmd=[sys.executable, str(fake_lean)],
+        timeout=60,
+    )
+    assert result["ok"] is False
+    assert result["declarations"] == ["a", "b"]
+    assert "b" in result["missing_reports"]
+    assert "missing_report:b" in result["violations"]
 
 
 def test_unapproved_axiom_fails_closed(tmp_path: Path) -> None:
