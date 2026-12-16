@@ -2,6 +2,7 @@ __pycache__/
 *.pyc
 *.pyo
 traces.json
+aurelius_export_axioms.json
 .tether/
 .pytest_cache/
 .mypy_cache/
