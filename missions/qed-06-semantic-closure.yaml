@@ -4,13 +4,12 @@
 mission:
   name: qed-06-semantic-closure
   goal: |
-    PROMPT-DEPENDENT RULE: If this prompt starts with "You are asked to
-    produce a short step-by-step plan", reply with exactly one line
-    ("Plan: implement canonical AST Lean closure") and stop. If this prompt
-    starts with "Execute the following mission", IMPLEMENT THE CHANGES NOW in
-    the working tree using file edits and commands; do not just restate a
-    plan. Keep replies short and do not paste file contents. Only modify files
-    in QED/ and do not create git commits.
+    PROCESS RULE: During the planning step (when asked for a plan), respond
+    with EXACTLY one line ("Plan: implement canonical AST Lean closure") and
+    make no tool calls. During the execution step, work directly using tools
+    and edit files now; do not just restate a plan. Keep replies short and do
+    not paste file contents. Only modify files in QED/ and do not create git
+    commits.
 
     1. In parser.py expose `SUPPORTED_MACROS` (the existing declared LaTeX
        macro vocabulary; do not broaden it) and add a canonical AST-to-Lean
