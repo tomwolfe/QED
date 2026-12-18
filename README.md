@@ -22,7 +22,7 @@ A CLI-based agentic pipeline that converts constrained mathematical statements i
 ## Requirements
 
 - Python 3.11+
-- Lean 4 (v4.27.0+) via elan (optional - pipeline handles missing Lean gracefully)
+- Lean 4 (v4.33.0, pinned in `lean-toolchain`; mathlib at matching tag `v4.33.0`) via elan (optional - pipeline handles missing Lean gracefully)
 - Mathlib4 (automatically downloaded by Lean compiler)
 
 ## Installation

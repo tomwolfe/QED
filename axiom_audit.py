@@ -21,52 +21,69 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 from typing import Any, Iterable
 
+from claim_binding import (
+    claims_for_source,
+    discover_statements,
+    load_claims,
+    strip_comments as _strip_comments,
+)
+
 ALLOWED_AXIOMS: frozenset[str] = frozenset(
     {"propext", "Classical.choice", "Quot.sound"}
 )
 
-_DECL_RE = re.compile(
-    r"^[ \t]*(?:@\[[^\]]*\][ \t]*)*"
-    r"(?:(?:private|protected|noncomputable|unsafe|partial)[ \t]+)*"
-    r"(?:theorem|lemma)[ \t]+([A-Za-z_][A-Za-z0-9_'.]*)",
-    re.MULTILINE,
-)
+
+def _default_lean_env(repo_root: Path) -> dict[str, str]:
+    """Explicit LEAN_PATH for the pinned toolchain (bypasses `lake env`)."""
+    parts = [str(repo_root / ".lake" / "build" / "lib" / "lean")]
+    packages = repo_root / ".lake" / "packages"
+    if packages.is_dir():
+        for pkg in sorted(packages.iterdir()):
+            cand = pkg / ".lake" / "build" / "lib" / "lean"
+            if cand.is_dir():
+                parts.append(str(cand))
+    env = dict(os.environ)
+    prev = env.get("LEAN_PATH", "")
+    env["LEAN_PATH"] = os.pathsep.join(parts) + (os.pathsep + prev if prev else "")
+    return env
+
+
+def _default_lean_cmd() -> list[str]:
+    found = shutil.which("lean")
+    if found:
+        return [found]
+    if shutil.which("elan"):
+        return ["elan", "show", "lean"]
+    return ["lean"]
+
 _FORBIDDEN_SOURCE_RE = re.compile(r"\b(?:sorry|sorryAx|admit)\b")
 _SORRY_AXIOM_RE = re.compile(r"\bsorry", re.IGNORECASE)
 
 
-def _strip_comments(text: str) -> str:
-    """Remove Lean line and block comments before declaration discovery."""
-    text = re.sub(r"/-.*?-/", " ", text, flags=re.DOTALL)
-    return re.sub(r"--[^\n]*", "", text)
-
-
 def discover_declarations(source: str) -> list[str]:
     """Return every theorem/lemma name declared in *source*, in file order."""
-    names: list[str] = []
-    for name in _DECL_RE.findall(_strip_comments(source)):
-        if name not in names:
-            names.append(name)
-    return names
+    return list(discover_statements(source).keys())
 
 
 def _report_regex(name: str) -> re.Pattern[str]:
     esc = re.escape(name)
     return re.compile(
-        r"'" + esc + r"'\s+depends on axioms:\s*\[([^\]]*)\]"
+        r"['\"]?" + esc + r"['\"]?\s+depends on axioms:\s*\[([^\]]*)\]"
     )
 
 
 def _no_axioms_regex(name: str) -> re.Pattern[str]:
     esc = re.escape(name)
-    return re.compile(r"'" + esc + r"'\s+does not depend on any axioms")
+    return re.compile(r"['\"]?" + esc + r"['\"]?\s+does not depend on any axioms")
 
 
 def parse_axiom_reports(
@@ -113,7 +130,8 @@ def check_reports(
     return violations
 
 
-def _toolchain_version(repo_root: Path, lean_cmd: list[str]) -> str | None:
+def _toolchain_version(repo_root: Path, lean_cmd: list[str],
+                       lean_env: dict[str, str] | None = None) -> str | None:
     try:
         p = subprocess.run(
             [*lean_cmd, "--version"],
@@ -121,6 +139,7 @@ def _toolchain_version(repo_root: Path, lean_cmd: list[str]) -> str | None:
             capture_output=True,
             text=True,
             timeout=120,
+            env=lean_env,
         )
     except (OSError, subprocess.TimeoutExpired):
         return None
@@ -137,34 +156,85 @@ def audit_file(
     lean_cmd: list[str] | None = None,
     timeout: int = 600,
     write_json: Path | None = None,
+    expected_claims: dict[str, Any] | None = None,
+    lean_env: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Run the generic multi-theorem axiom audit on one Lean file.
+
+    When ``expected_claims`` is supplied (mapping theorem name to either a
+    statement-hash string or a claim dict with ``statement_hash`` and optional
+    ``claim_id``), every declared theorem's normalized statement hash must
+    match the registered claim, every expected claim must be present, and no
+    unclaimed theorem may appear. Any mismatch fails closed as
+    ``statement_drift`` / ``missing_claim`` / ``unclaimed_theorem``.
 
     Never raises for mathematical/compile failures; those are returned in
     the result's ``ok``/``violations`` fields. Filesystem errors propagate.
     """
-    path = Path(path)
-    repo_root = Path(repo_root)
+    path = Path(path).resolve()
+    repo_root = Path(repo_root).resolve()
     source = path.read_text(encoding="utf-8")
-    names = discover_declarations(source)
-    lean_cmd = list(lean_cmd or ["lake", "env", "lean"])
+    statements = discover_statements(source)
+    names = list(statements)
+    if lean_cmd is None:
+        lean_cmd = _default_lean_cmd()
+        if lean_env is None:
+            lean_env = _default_lean_env(repo_root)
+    else:
+        lean_cmd = list(lean_cmd)
     result: dict[str, Any] = {
         "file": str(path),
         "sha256": hashlib.sha256(source.encode("utf-8")).hexdigest(),
         "lean_cmd": lean_cmd,
-        "toolchain": _toolchain_version(repo_root, lean_cmd),
+        "toolchain": _toolchain_version(repo_root, lean_cmd, lean_env),
         "allowed_axioms": sorted(allowed),
         "declarations": names,
+        "statements": statements,
+        "statement_hashes": {
+            n: rec["statement_hash"] for n, rec in statements.items()
+        },
         "reports": {},
         "violations": [],
         "ok": False,
     }
+    if expected_claims is not None:
+        expected_hashes: dict[str, str] = {}
+        expected_ids: dict[str, str | None] = {}
+        for name, spec in expected_claims.items():
+            if isinstance(spec, dict):
+                expected_hashes[name] = str(spec.get("statement_hash", ""))
+                cid = spec.get("claim_id")
+                expected_ids[name] = str(cid) if cid is not None else None
+            else:
+                expected_hashes[name] = str(spec)
+                expected_ids[name] = None
+        result["expected_claims"] = expected_hashes
+        bindings: list[dict[str, Any]] = []
+        for name, want_hash in expected_hashes.items():
+            actual = (
+                statements[name]["statement_hash"] if name in statements else None
+            )
+            if name not in statements:
+                result["violations"].append(f"missing_claim:{name}")
+            elif actual != want_hash:
+                result["violations"].append(f"statement_drift:{name}")
+            bindings.append({
+                "claim_id": expected_ids.get(name),
+                "theorem": name,
+                "expected_statement_hash": want_hash,
+                "actual_statement_hash": actual,
+                "statement_hash_ok": name in statements and actual == want_hash,
+            })
+        for name in names:
+            if name not in expected_hashes:
+                result["violations"].append(f"unclaimed_theorem:{name}")
+        result["claim_bindings"] = bindings
     if not names:
         result["violations"].append("no_declarations")
         _maybe_write(write_json, result)
         return result
     forbidden = sorted(
-        {m.group(0) for m in _FORBIDDEN_SOURCE_RE.finditer(source)}
+        {m.group(0) for m in _FORBIDDEN_SOURCE_RE.finditer(_strip_comments(source))}
     )
     if forbidden:
         result["violations"].append(
@@ -187,6 +257,7 @@ def audit_file(
                 capture_output=True,
                 text=True,
                 timeout=timeout,
+                env=lean_env,
             )
             output = (proc.stdout or "") + (proc.stderr or "")
             result["compile_exit_code"] = proc.returncode
@@ -200,6 +271,10 @@ def audit_file(
         except subprocess.TimeoutExpired:
             result["compile_exit_code"] = None
             result["violations"].append("compile_timeout")
+            output = ""
+        except OSError as exc:
+            result["compile_exit_code"] = None
+            result["violations"].append(f"compile_failed:oserror:{exc}")
             output = ""
     finally:
         try:
@@ -237,12 +312,43 @@ def main(argv: list[str] | None = None) -> int:
                     default=Path(__file__).resolve().parent)
     ap.add_argument("--json-out", type=Path, default=None)
     ap.add_argument("--timeout", type=int, default=600)
+    ap.add_argument("--claims-file", type=Path, default=None,
+                    help="portfolio claims YAML/JSON; binds claim IDs and "
+                         "statement hashes for the audited Lean file")
+    ap.add_argument("--claim-id", default=None,
+                    help="restrict the claims-file check to one claim ID")
     args = ap.parse_args(argv)
+    expected_claims = None
+    if args.claims_file is not None:
+        try:
+            claims = load_claims(args.claims_file)
+            expected_claims = claims_for_source(
+                claims, args.lean_file, args.claim_id
+            )
+        except Exception as exc:  # fail closed on unreadable claims
+            print(f"AXIOM AUDIT FAILED: claims binding error: {exc}",
+                  file=sys.stderr)
+            return 1
+        if not expected_claims:
+            print(
+                "AXIOM AUDIT FAILED: no registered claim matches "
+                f"{args.lean_file} (or claim-id {args.claim_id!r})",
+                file=sys.stderr,
+            )
+            return 1
+        if args.claim_id is not None and len(expected_claims) != 1:
+            print(
+                "AXIOM AUDIT FAILED: claim-id did not resolve to exactly one "
+                f"claim ({len(expected_claims)} matched)",
+                file=sys.stderr,
+            )
+            return 1
     result = audit_file(
         args.lean_file,
         repo_root=args.repo_root,
         timeout=args.timeout,
         write_json=args.json_out,
+        expected_claims=expected_claims,
     )
     print(json.dumps(result, indent=2, sort_keys=True))
     if not result["ok"]:

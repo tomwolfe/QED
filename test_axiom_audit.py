@@ -107,6 +107,90 @@ def test_non_compiling_file_fails_closed(tmp_path: Path) -> None:
     ), result["violations"]
 
 
+def test_admit_injection_fails_closed(tmp_path: Path) -> None:
+    result = _audit(
+        tmp_path,
+        "theorem admitted : 1 = 1 := by admit\n",
+    )
+    assert result["ok"] is False
+    assert any(
+        v.startswith("forbidden_source_tokens") and "admit" in v
+        for v in result["violations"]
+    ), result["violations"]
+
+
+def test_statement_drift_fails_closed(tmp_path: Path) -> None:
+    from claim_binding import statement_hash
+
+    # The claim was registered for `1 = 1`; the file now proves `2 = 2`
+    # under the same theorem name. Even though the proof is real and
+    # sorry-free, accepting it for the old claim would be unsound.
+    registered = statement_hash("theorem drift_t : 1 = 1")
+    result = audit_file(
+        _write(tmp_path, "theorem drift_t : 2 = 2 := rfl\n"),
+        repo_root=QED_ROOT,
+        timeout=180,
+        expected_claims={"drift_t": registered},
+    )
+    assert result["ok"] is False
+    assert "statement_drift:drift_t" in result["violations"]
+    assert result["claim_bindings"][0]["statement_hash_ok"] is False
+
+
+def _write(tmp_path: Path, source: str) -> Path:
+    target = tmp_path / "Drift.lean"
+    target.write_text(source, encoding="utf-8")
+    return target
+
+
+def test_matching_statement_hash_and_claim_id_are_recorded(tmp_path: Path) -> None:
+    from claim_binding import statement_hash
+
+    source = "theorem bound_t : 1 = 1 := rfl\n"
+    digest = statement_hash("theorem bound_t : 1 = 1")
+    target = tmp_path / "Bound.lean"
+    target.write_text(source, encoding="utf-8")
+    result = audit_file(
+        target,
+        repo_root=QED_ROOT,
+        timeout=180,
+        expected_claims={
+            "bound_t": {"claim_id": "QED-BOUND", "statement_hash": digest}
+        },
+    )
+    assert result["ok"] is True, result["violations"]
+    assert result["claim_bindings"] == [{
+        "claim_id": "QED-BOUND",
+        "theorem": "bound_t",
+        "expected_statement_hash": digest,
+        "actual_statement_hash": digest,
+        "statement_hash_ok": True,
+    }]
+
+
+def test_missing_or_unclaimed_theorem_fails_closed(tmp_path: Path) -> None:
+    from claim_binding import statement_hash
+
+    target = tmp_path / "Two.lean"
+    target.write_text(
+        "theorem a : 1 = 1 := rfl\n"
+        "theorem b : 1 = 1 := rfl\n",
+        encoding="utf-8",
+    )
+    result = audit_file(
+        target,
+        repo_root=QED_ROOT,
+        timeout=180,
+        expected_claims={
+            "a": statement_hash("theorem a : 1 = 1"),
+            "missing": statement_hash("theorem missing : 1 = 1"),
+        },
+    )
+    assert result["ok"] is False
+    assert "missing_claim:missing" in result["violations"]
+    assert "unclaimed_theorem:b" in result["violations"]
+
+
 def test_artifact_guard_covers_export_and_audit_files(tmp_path: Path) -> None:
     from artifact_guard import ADDITIONAL_ARTIFACT_NAMES, preserved_artifact
 
