@@ -109,10 +109,10 @@ def _verify_lemmas(argv: list[str] | None = None) -> int:
               file=sys.stderr)
         return 1
     if skipped:
-        print(f"\nall {len(lemmas) - skipped} lemmas verified by QED (no sorry)"
-              f" ({skipped} skipped, Mathlib not available)")
+        print(f"\nall {len(lemmas) - skipped} lemmas verified by QED without "
+              f"unresolved proofs ({skipped} skipped, Mathlib not available)")
     else:
-        print(f"\nall {len(lemmas)} lemmas verified by QED (no sorry)")
+        print(f"\nall {len(lemmas)} lemmas verified by QED without unresolved proofs")
     return 0
 
 
