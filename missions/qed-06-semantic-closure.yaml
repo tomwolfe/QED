@@ -1,0 +1,138 @@
+# Phase 3 mission: QED semantic closure for the bounded two-repo objective.
+# All edits stay inside QED/. Do not commit.
+mission:
+  name: qed-06-semantic-closure
+  goal: |
+    Make QED prove exactly the intended statement or fail closed, and close
+    the semantic-binding gaps in QED core. Do not modify files outside QED/
+    and do not create git commits.
+
+    REQUIRED CORE OUTCOME:
+    1. The parsed AST is the sole source for type inference, Lean statement
+       generation, statement hashing, and tactic-shape selection.
+    2. Lean output is produced by a canonical AST printer (add e.g.
+       `ast_to_lean(node)` in parser.py or a new core helper) rather than by
+       interpolating transformed input text. `generate_lean_code` must not
+       render its theorem statement by calling `to_lean_expression` on raw
+       input text; it must render from the parsed AST. Keep `to_lean_expression`
+       as a compatibility wrapper if existing tests import it, implemented via
+       parse-to-AST then canonical AST print (preserve existing public behavior
+       where it is semantically correct; update tests only where they pinned
+       old text-rendering spellings, never weaken assertions).
+    3. Before proof success is accepted, the printed Lean statement is
+       reparsed (or canonically compared via an inverse parser / canonical AST
+       extraction) against the input AST. A mismatch fails closed with a
+       precise reason and must never return success.
+    4. Bind together, in every successful result and trace: inferred type,
+       variable binders (`free_vars`), denominator/positivity assumptions,
+       statement canonical form + statement SHA-256 hash, proof artifact
+       SHA-256 (the exact verified Lean source), and the parsed axiom report.
+       Extend `_verify_no_sorry_axioms`/its callers so the actual axiom list
+       and report for the target theorem are captured and recorded, not just a
+       boolean. Keep fail-closed behavior: missing axiom report, compile error,
+       sorry/sorryAx/admit/axiom, or unapproved axiom must fail. `sorry`,
+       `sorryAx`, `admit`, missing axiom report, or statement-hash mismatch
+       must make success impossible.
+    5. Unsupported or ambiguous input fails closed with a precise reason.
+       This includes unknown LaTeX macros, malformed/unbalanced input,
+       unsupported bare/ambiguous statements, and any parse that does not
+       consume the whole input. Define and document the declared grammar and
+       declared macro vocabulary; expose the macro vocabulary as
+       `SUPPORTED_MACROS` in `parser.py`; do not broaden claimed
+       grammar/support.
+
+    PROPERTY / ADVERSARIAL TESTS:
+    Add a new test module (e.g. `test_semantic_closure.py`) with deterministic
+    property-style/generated cases covering every declared grammar production
+    and shape, explicitly including:
+      - implicit multiplication (2ab, 2(a+b), (a+b)(c+d), chains)
+      - digit-suffixed and multi-character identifiers (Q10, A_1, k_rate, etc.)
+      - dotted identifiers (e.g. Nat.succ-style names)
+      - precedence and associativity (+ - * / ^, parentheses)
+      - unary negation and its precedence
+      - subtraction and division truncation risks (Nat vs Int/Rat/Real)
+      - numeric denominators and symbolic denominators / denominator assumptions
+      - LaTeX-like macros in the declared vocabulary (\frac, \cdot, \le, ^{}, _{} etc.)
+      - unknown macros and malformed input fail closed
+      - reflexive, polynomial, field, ordered, closed numeric, derivative/ODE,
+        and hypothesis-shaped goals
+      - statement-binding adversarial cases: a proof of a different statement,
+        changed statement hash, missing axiom report, sorry/admit/axiom,
+        proof artifact/source mismatch -> must never be green.
+    Tests must assert genuine behavior (no tautologies).
+
+    DOCUMENTATION RECONCILIATION:
+    Reconcile QED/README.md, IMPLEMENTATION_SUMMARY.md, and
+    IMPLEMENTATION_PLAN.md so they describe the actual canonical-AST
+    translation and declared macro/grammar vocabulary, state that unknown
+    macros/malformed input fail closed, and do NOT claim arbitrary LaTeX
+    translation or unsupported constructs. Add executable docs-truth tests in
+    the new test module (or existing tests) pinning the documented macro list
+    and translation statements to code behavior where practical.
+
+    CORE SCOPE / QUARANTINE:
+    Create `CORE_SCOPE.json` at QED root declaring:
+      - "core_modules": ["parser.py","agentic_pipeline.py","axiom_audit.py",
+        "claim_binding.py","artifact_guard.py"]
+      - "core_tests": ["test_pipeline.py","test_axiom_audit.py",
+        "test_semantic_closure.py","run_tests.py","conftest.py"]
+      - "quarantined_downstream_exports": explicit list of the domain export
+        files (AureliusExport.lean, VeriTrialExport.lean, DriftExport.lean,
+        EmergentiaExport.lean, Compartmental.lean, verify_pbpk_lemmas.py,
+        scripts/check_aurelius_export.py, scripts/check_fin14_exports.py) and
+        domain-specific missions; QED core tests must pass in a clean clone
+        containing only tether/ and QED/. Do not delete downstream files in
+        this mission.
+
+constraints:
+  - "Only modify files inside QED/; never touch sibling repositories."
+  - "Do NOT create git commits; leave changes in captured working tree."
+  - "Do not weaken any verification command, assertion, axiom allowlist, or fail-closed check."
+  - "Do not broaden QED's claimed grammar or macro support."
+  - "Keep ALLOWED_AXIOMS exactly {propext, Classical.choice, Quot.sound}."
+  - "Existing tests must remain green in a clean clone with only QED/ and tether/."
+
+git_state_guard: true
+sandbox_mode: enforce
+require_change: true
+verification:
+  clean_room: true
+  commands:
+    - "python3 -m pytest test_axiom_audit.py -q -p no:cacheprovider"
+    - "python3 -m pytest test_semantic_closure.py -q -p no:cacheprovider"
+    - "python3 -m pytest test_pipeline.py -q -p no:cacheprovider"
+    - "python3 -c \"import json; d=json.load(open('CORE_SCOPE.json')); assert 'parser.py' in d['core_modules'] and d['quarantined_downstream_exports']; print('CORE SCOPE OK')\""
+    - "python3 -c \"from parser import SUPPORTED_MACROS; print('MACROS', sorted(SUPPORTED_MACROS))\""
+  probes:
+    - command: "python3 -m pytest test_semantic_closure.py -q -p no:cacheprovider"
+      contains: "passed"
+    - command: "python3 -m pytest test_pipeline.py -q -p no:cacheprovider"
+      contains: "passed"
+  timeout_seconds: 1800
+  auto_probes:
+    enabled: false
+review:
+  enabled: true
+  required: true
+  adapter: command
+  retry_on_rejection: false
+recovery:
+  max_attempts: 2
+budget:
+  max_wall_seconds: 3600
+  max_sends: 12
+adapter: opencode
+required_model: opencode-go/deepseek-v4.1-flash
+adapters:
+  opencode:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+    timeout_seconds: 1800
+  command:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+    timeout_seconds: 1800
+allowed_paths: ["**"]
+forbidden_paths: [".git/**", ".tether/**"]
