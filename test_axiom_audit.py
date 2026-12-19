@@ -205,3 +205,126 @@ def test_artifact_guard_covers_export_and_audit_files(tmp_path: Path) -> None:
     assert audit.read_text(encoding="utf-8") == "{\"ok\": true}\n"
     assert {"AureliusExport.lean", "aurelius_export_axioms.json"} <= set(
         ADDITIONAL_ARTIFACT_NAMES)
+
+
+# ---------------------------------------------------------------------------
+# claim_binding.py behavioral coverage tests (mutation hardening).
+# ---------------------------------------------------------------------------
+
+def test_claim_binding_strip_comments_preserves_line_count() -> None:
+    from claim_binding import strip_comments
+    src = "line1\n/- block\nstill block -/\nline4 -- tail\nline5\n"
+    out = strip_comments(src)
+    assert out.count("\n") == src.count("\n")
+    assert "block" not in out and "tail" not in out
+    assert out.splitlines()[0] == "line1"
+    assert out.splitlines()[3] == "line4 "
+
+
+def test_claim_binding_namespace_map_handles_nested_and_end_names() -> None:
+    from claim_binding import _namespace_map
+    src = (
+        "theorem top : 1 = 1 := by rfl\n"       # line 0: ()
+        "namespace A.B\n"                          # line 1: ()
+        "theorem t : 1 = 1 := by rfl\n"          # line 2: (A,B)
+        "end B\n"                                  # line 3: (A,B)
+        "theorem u : 1 = 1 := by rfl\n"          # line 4: (A,)
+        "end A.B\n"                                # line 5: (A,) -- name not in stack; no-op
+        "theorem mid : 1 = 1 := by rfl\n"        # line 6: (A,)
+        "end A\n"                                  # line 7: (A,)
+        "theorem after : 1 = 1 := by rfl\n"      # line 8: ()
+    )
+    stacks = _namespace_map(src)
+    assert stacks[0] == ()
+    assert stacks[2] == ("A", "B")
+    assert stacks[4] == ("A",)
+    assert stacks[6] == ("A",)
+    assert stacks[8] == ()
+    full = (
+        "namespace A.B\n"
+        "theorem t : 1 = 1 := by rfl\n"
+        "end A.B\n"
+        "theorem out : 1 = 1 := by rfl\n"
+    )
+    assert _namespace_map(full)[3] == ()
+
+
+def test_claim_binding_discover_statements_line_numbers_and_raw_qualified_name() -> None:
+    from claim_binding import discover_statements, statement_hashes
+    src = (
+        "\n"
+        "namespace A\n"
+        "theorem A.t : 1 = 1 := by rfl\n"
+        "theorem u : 2 = 2 := by rfl\n"
+        "end A\n"
+        "theorem no_proof : 3 = 3\n"
+        "theorem next : 4 = 4 := by rfl\n"
+    )
+    found = discover_statements(src)
+    assert found["A.t"]["line"] == 3
+    assert found["A.t"]["name"] == "A.t"
+    assert found["A.u"]["line"] == 4
+    assert found["no_proof"]["line"] == 6
+    assert found["next"]["line"] == 7
+    assert statement_hashes(src) == {
+        n: rec["statement_hash"] for n, rec in found.items()
+    }
+
+
+def test_claim_binding_load_claims_json_and_yaml_and_errors(tmp_path) -> None:
+    import json
+    from claim_binding import load_claims
+    jp = tmp_path / "claims.json"
+    jp.write_text(json.dumps({"claims": [{"claim_id": "C1", "theorem": "t"}]}))
+    assert load_claims(jp) == [{"claim_id": "C1", "theorem": "t"}]
+    yp = tmp_path / "claims.yaml"
+    yp.write_text("claims:\n  - claim_id: C2\n    theorem: u\n")
+    assert load_claims(yp) == [{"claim_id": "C2", "theorem": "u"}]
+    bad = tmp_path / "bad.json"
+    bad.write_text(json.dumps({"claims": "not-a-list"}))
+    import pytest as _pytest
+    with _pytest.raises(ValueError):
+        load_claims(bad)
+
+
+def test_claim_binding_claims_for_source_filtering_paths_and_errors(tmp_path, monkeypatch) -> None:
+    from claim_binding import claims_for_source
+    lean = tmp_path / "Export.lean"
+    lean.write_text("theorem t : 1 = 1 := by rfl\n")
+    target = str(lean)
+    base = tmp_path / "sub"
+    base.mkdir()
+    claims = [
+        {"claim_id": "C1", "theorem": "t", "source": target},
+        {"claim_id": "C2", "theorem": "u", "source": "elsewhere/Export.lean"},
+        {"claim_id": "C3", "theorem": "v"},  # missing source ignored
+        {"claim_id": "C1", "theorem": "dup", "source": target},
+    ]
+    selected = claims_for_source(claims, lean, claim_id="C1")
+    assert set(selected) == {"t", "dup"}
+    assert selected["t"]["claim_id"] == "C1"
+
+    # Relative path resolved against cwd.
+    monkeypatch.chdir(tmp_path)
+    rel = claims_for_source(
+        [{"claim_id": "R", "theorem": "rel", "source": "Export.lean"}],
+        lean,
+    )
+    assert set(rel) == {"rel"}
+
+    # Suffix match for workspace-rooted source path in clean-room checkout.
+    suffix = claims_for_source(
+        [{"claim_id": "S", "theorem": "suffix", "source": "QED/Export.lean"}],
+        lean,
+    )
+    assert set(suffix) == {"suffix"}
+
+    # Non-matching source is ignored; missing theorem on a matching claim fails closed.
+    assert claims_for_source(
+        [{"claim_id": "N", "theorem": "n", "source": "QED/Other.lean"}],
+        lean,
+    ) == {}
+    import pytest as _pytest
+    with _pytest.raises(ValueError):
+        claims_for_source(
+            [{"claim_id": "M", "source": "QED/Export.lean"}], lean)
