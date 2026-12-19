@@ -436,3 +436,10 @@ def test_minimal_real_run_reports_binding_and_clean_axiom_report(tmp_path: Path)
     assert isinstance(report["raw_line"], str) and report["raw_line"].strip()
     assert "qed_goal" in report["raw_line"]
     assert trace_path.exists()
+
+
+def test_artifact_guard_repository_root_is_the_module_directory():
+    """Pin the default artifact root used by preserved_artifact()."""
+    import artifact_guard
+    from pathlib import Path as _Path
+    assert artifact_guard.repository_root() == _Path(artifact_guard.__file__).resolve().parent
