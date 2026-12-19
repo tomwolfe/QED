@@ -1,0 +1,82 @@
+# Phase 3 split mission A: parser AST canonicalizer only. Small bounded task.
+mission:
+  name: qed-06a-parser-ast
+  goal: |
+    Edit files in QED/ directly now using tools; do not reply with only a
+    plan. Do not create git commits.
+
+    In parser.py:
+    1. Expose `SUPPORTED_MACROS` as the existing declared LaTeX macro
+       vocabulary from expand_latex_macros (do not add new macros).
+    2. Add `ast_to_lean(node)` canonical AST-to-Lean printer using the AST
+       node types only: Num -> decimal; Var -> name; Neg -> `(-<expr>)`;
+       BinOp -> `<left> <op> <right>` fully parenthesized for + - * / ^;
+       Eq -> `=`, Ne -> `≠`, Lt -> `<`, Le -> `≤`, Gt -> `>`, Ge -> `≥`;
+       ODE -> `d<var>/dt = <rhs>` if already supported, else fail closed.
+       Return `None` (or raise a ValueError with precise reason) for
+       unsupported nodes.
+    3. Add `parse_statement_strict(expression)` returning
+       `(node, free_vars, error)` where exactly one of node or error is set:
+       parse a SINGLE complete statement using the existing AST parser,
+       require all tokens consumed, reject unknown backslash macros,
+       unbalanced/malformed input, trailing tokens, and unsupported bare
+       expressions with a precise fail-closed error string. Keep existing
+       `parse_equation`, `parse_ode`, `parse`, `canonical_form` behavior
+       compatible with all current tests.
+    4. Create `test_semantic_closure.py` with deterministic tests covering:
+       implicit multiplication (2ab, 2(a+b), (a+b)(c+d)); digit-suffixed,
+       multi-character and dotted identifiers; precedence/associativity;
+       unary negation; numeric and symbolic denominators; every declared
+       macro in SUPPORTED_MACROS; unknown macros and malformed unbalanced
+       input fail closed; ast_to_lean output matches canonical AST for
+       equality/inequality/field/polynomial/ordered expressions. Assert
+       genuine behavior.
+
+constraints:
+  - "Only modify files inside QED/; no git commits."
+  - "Do not broaden QED grammar/macro support."
+  - "Do not weaken any existing test or assertion."
+
+git_state_guard: true
+sandbox_mode: enforce
+require_change: true
+verification:
+  clean_room: true
+  commands:
+    - "python3 -m pytest test_axiom_audit.py -q -p no:cacheprovider"
+    - "python3 -m pytest test_semantic_closure.py -q -p no:cacheprovider"
+    - "python3 -m pytest test_pipeline.py -q -p no:cacheprovider"
+    - "python3 -c \"from parser import SUPPORTED_MACROS, ast_to_lean, parse_statement_strict; print('PARSER AST OK', len(SUPPORTED_MACROS))\""
+  probes:
+    - command: "python3 -m pytest test_semantic_closure.py -q -p no:cacheprovider"
+      contains: "passed"
+  timeout_seconds: 900
+  auto_probes:
+    enabled: false
+review:
+  enabled: true
+  required: true
+  adapter: command
+  retry_on_rejection: false
+recovery:
+  max_attempts: 1
+budget:
+  max_wall_seconds: 1800
+  max_sends: 6
+adapter: opencode
+required_model: opencode-go/deepseek-v4.1-flash
+adapters:
+  opencode:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: "900"
+    timeout_seconds: 1200
+  command:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: "900"
+    timeout_seconds: 1200
+allowed_paths: ["**"]
+forbidden_paths: [".git/**", ".tether/**"]
