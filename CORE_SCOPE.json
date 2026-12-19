@@ -11,6 +11,7 @@
     "test_pipeline.py",
     "test_axiom_audit.py",
     "test_semantic_closure.py",
+    "test_parser_mutation.py",
     "test_semantic_binding.py",
     "run_tests.py",
     "conftest.py"
