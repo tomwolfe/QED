@@ -397,7 +397,12 @@ def test_audit_file_no_declarations_and_maybe_write(tmp_path, monkeypatch) -> No
     assert result["ok"] is False
     assert "no_declarations" in result["violations"]
     text = out.read_text(encoding="utf-8")
-    assert text.endswith("\n")
+    import json as _json
+    assert text == _json.dumps(result, indent=2, sort_keys=True) + "\n"
+    # Second write to the same existing parent must succeed (exist_ok=True).
+    result2 = audit_file(target, repo_root=tmp_path, lean_cmd=["lean"], lean_env={}, write_json=out)
+    assert result2["ok"] is False
+    assert out.read_text(encoding="utf-8") == _json.dumps(result2, indent=2, sort_keys=True) + "\n"
 
 
 def test_audit_file_sorryax_warning_in_output(tmp_path, monkeypatch) -> None:
@@ -438,13 +443,19 @@ def test_axiom_audit_main_cli_paths(tmp_path, monkeypatch, capsys) -> None:
     empty = tmp_path / "empty.json"
     empty.write_text('{"claims": [{"claim_id": "C0", "theorem": "t", "source": "Other.lean"}]}', encoding="utf-8")
     assert aa.main([str(lean), "--claims-file", str(empty)]) == 1
+    err_empty = capsys.readouterr().err
+    assert "no registered claim matches" in err_empty
     dup = tmp_path / "dup.json"
     dup.write_text('{"claims": [{"claim_id": "C1", "theorem": "t", "source": "A.lean"}, {"claim_id": "C1", "theorem": "u", "source": "A.lean"}]}', encoding="utf-8")
     assert aa.main([str(lean), "--claims-file", str(dup), "--claim-id", "C1"]) == 1
+    err_dup = capsys.readouterr().err
+    assert "did not resolve to exactly one" in err_dup
     # audit_file success/failure branches
-    monkeypatch.setattr(aa, "audit_file", lambda *a, **k: {"ok": True, "declarations": ["t"], "violations": [], "reports": {}})
+    monkeypatch.setattr(aa, "audit_file", lambda *a, **k: {"z": 1, "ok": True, "declarations": ["t"], "violations": [], "reports": {}})
     assert aa.main([str(lean)]) == 0
     out_ok = capsys.readouterr().out
+    import json as _json2
+    assert _json2.dumps({"z": 1, "ok": True, "declarations": ["t"], "violations": [], "reports": {}}, indent=2, sort_keys=True) in out_ok
     assert '"ok": true' in out_ok and "AXIOM AUDIT OK" in out_ok
     monkeypatch.setattr(aa, "audit_file", lambda *a, **k: {"ok": False, "declarations": ["t"], "violations": ["bad_reason"], "reports": {}})
     assert aa.main([str(lean)]) == 1
