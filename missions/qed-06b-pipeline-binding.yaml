@@ -1,0 +1,97 @@
+# Phase 3 split mission B: AST-only Lean generation and statement/axiom binding.
+mission:
+  name: qed-06b-pipeline-binding
+  goal: |
+    Use tools now; do not reply with only a plan. Edit files in QED/ directly.
+    Do not create git commits.
+
+    1. parser.py macro correctness: existing expand_latex_macros maps
+       `\lt` to `<=` and `\gt` to `>=` (semantically wrong: LaTeX \lt is `<`,
+       \gt is `>`). Change them to `<` and `>`; update existing tests in
+       test_pipeline.py and test_semantic_closure.py that pinned the old
+       wrong mapping so they assert the correct strict relations.
+    2. agentic_pipeline.py: make the parsed AST the sole source for Lean
+       generation. `generate_lean_code` must obtain the AST via
+       `parse_statement_strict`/AST parse and render the theorem statement
+       with `parser.ast_to_lean(node)`; do not interpolate
+       `to_lean_expression(expression)` text. Keep `to_lean_expression` as a
+       compatibility wrapper implemented by parse-to-AST then ast_to_lean;
+       update existing tests that pinned old text spellings (e.g. double
+       parentheses) to canonical AST output without weakening semantics.
+       Validate/type-infer/tactic-shape from the same AST. Unsupported,
+       ambiguous, malformed, unknown-macro or bare inputs fail closed with a
+       precise reason in validate_input/execute_tactic_loop.
+    3. Before accepting proof success, extract the generated theorem
+       statement from `lean_code`, reparse/canonically compare it against the
+       input AST, and fail closed on mismatch (precise reason, success never
+       true). Bind in every successful result and trace:
+       - inferred type (`inferred_type`)
+       - variable binders (`free_vars`)
+       - denominator/positivity assumptions (list)
+       - canonical statement and SHA-256 (`statement_canonical`,
+         `statement_hash`)
+       - exact verified Lean source SHA-256 (`proof_sha256`)
+       - parsed axiom report (`axiom_report`: target theorem name, axiom
+         list, raw report text/clean flag)
+       Extend `_verify_no_sorry_axioms` and both success paths to return and
+       record the actual axiom report. Keep fail-closed behavior for compile
+       error, missing report, sorry/sorryAx/admit/axiom, unapproved axioms
+       (ALLOWED_AXIOMS stays exactly {propext, Classical.choice,
+       Quot.sound}), and statement-hash/artifact/source mismatch.
+    4. Add adversarial tests (in test_semantic_closure.py or a new
+       test_semantic_binding.py) covering successful binding fields on simple
+       real Lean goals, statement-hash change on different statements, wrong
+       statement rejection, missing axiom report rejection, sorry/admit/axiom
+       rejection, and source/proof hash mismatch rejection. Run the full
+       existing QED tests and adjust only old renderer-spelling assertions
+       where canonical AST output legitimately differs.
+
+constraints:
+  - "Only modify files inside QED/; no git commits."
+  - "Do not weaken assertions, axiom allowlist, or fail-closed checks."
+  - "Do not broaden QED grammar/macro support; fix only \lt/\gt mapping."
+  - "Keep existing APIs compatible where semantically correct."
+
+git_state_guard: true
+sandbox_mode: enforce
+require_change: true
+verification:
+  clean_room: true
+  commands:
+    - "python3 -m pytest test_axiom_audit.py -q -p no:cacheprovider"
+    - "python3 -m pytest test_semantic_closure.py -q -p no:cacheprovider"
+    - "python3 -m pytest test_pipeline.py -q -p no:cacheprovider"
+    - "python3 -c \"from parser import parse_statement_strict, ast_to_lean; n,_,e=parse_statement_strict('a \\\\lt b'); assert e is None; assert ast_to_lean(n)=='a < b'; print('STRICT LT OK')\""
+  probes:
+    - command: "python3 -m pytest test_pipeline.py -q -p no:cacheprovider"
+      contains: "passed"
+  timeout_seconds: 1200
+  auto_probes:
+    enabled: false
+review:
+  enabled: true
+  required: true
+  adapter: command
+  retry_on_rejection: false
+recovery:
+  max_attempts: 1
+budget:
+  max_wall_seconds: 2400
+  max_sends: 8
+adapter: opencode
+required_model: opencode-go/deepseek-v4.1-flash
+adapters:
+  opencode:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: "1500"
+    timeout_seconds: 1800
+  command:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: "1500"
+    timeout_seconds: 1800
+allowed_paths: ["**"]
+forbidden_paths: [".git/**", ".tether/**"]
