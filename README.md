@@ -1,12 +1,12 @@
 # QED: Lean 4 Agentic Pipeline
 
-A CLI-based agentic pipeline that converts constrained mathematical statements in LaTeX into verified Lean 4 code, using iterative tactic search to resolve proof errors.
+A CLI-based agentic pipeline that converts constrained mathematical statements in a declared LaTeX-like syntax into verified Lean 4 code, using iterative tactic search to resolve proof errors.
 
 ## Features
 
-- **Input Validation**: Validates LaTeX mathematical statements, rejects non-mathematical text
+- **Input Validation**: Strictly parses the declared statement grammar and rejects malformed, unsupported, bare, or non-mathematical input with a precise reason
 - **Lean 4 Integration**: Compiles and executes Lean 4 code automatically
-- **Input Language Translation**: The statement is rendered in Lean's vocabulary before it is handed over — implicit products (`2ab` → `2 * a * b`), LaTeX-like macros (`\frac`, `\cdot`, `\le`, `a^{2}`) and `!=` (Lean spells it `≠`) — so the compiler is handed the statement the user wrote, not the text they typed
+- **Canonical AST Translation**: The parsed AST is the sole source for type inference, tactic selection, statement hashing, and Lean statement generation. A canonical AST printer renders the theorem statement (implicit multiplication `2ab` → `((2 * a) * b)`, declared macros such as `\frac`, `\cdot`, `\le`, `!=` → `≠`); the printed Lean statement is reparsed/canonically compared against the input AST before success is accepted. Only the declared macro vocabulary (`parser.SUPPORTED_MACROS`) is supported; unknown macros, malformed input, and unsupported statements fail closed. This is not an arbitrary LaTeX translator.
 - **Agentic Tactic Search**: Automatically selects and applies proof tactics based on AST analysis
 - **Audit Trail**: Maintains detailed traces of all attempts and corrections
 - **Sorry Detection**: Regex-based detection of `sorry` and `sorryAx` in compiler output and source
@@ -17,7 +17,8 @@ A CLI-based agentic pipeline that converts constrained mathematical statements i
 - **Composed Tactic Chains**: Candidate chains are built from atomic steps, so `intros; field_simp; ring` is derived from the statement rather than written as one literal
 - **ODE / Rate-of-Change Awareness**: Recognizes `d<var>/dt = <rhs>` ODEs (`parser.is_ode`, `parser.parse_ode`) and derivative notation anywhere (`parser.is_derivative` — a division by the time variable); `get_tactic_candidates` prioritizes `dsimp` / `field_simp` / `ring` for derivative / rate-of-change inputs
 - **Comprehensive Sorry Detection**: Detects `sorry`, `sorryAx`, `Tactic.sorry`, and `Lean.Elab.Tactic.sorry`
-- **Fail-Closed Axiom Verification**: Verifies no sorry axioms in compiled output
+- **Fail-Closed Axiom Verification**: Parses the `#print axioms` report for the target theorem; compile errors, missing reports, `sorry`/`sorryAx`/`admit`/`axiom`, or axioms outside `{propext, Classical.choice, Quot.sound}` fail closed
+- **Statement/Proof Binding**: Every successful result and trace binds inferred type, free-variable binders, denominator/positivity assumptions, canonical statement + SHA-256 statement hash, exact proof source SHA-256, and the parsed axiom report
 
 ## Requirements
 
@@ -70,14 +71,14 @@ python3 run_tests.py
 
 ## Pipeline Workflow
 
-1. **Input Validation**: Parses LaTeX to ensure it's a complete theorem statement
-2. **Translation**: Generates a Lean 4 theorem statement with proper imports and variable declarations
+1. **Input Validation**: Strictly parses one complete declared statement (relations/ODE and declared macros); rejects unknown macros, malformed input, and bare expressions fail-closed
+2. **Translation**: Builds the Lean 4 theorem statement from the parsed AST via the canonical AST printer, reparses/canonically compares it to the input AST, and binds the statement hash/proof source/axiom report
 3. **Agentic Tactic Search**:
    - Calls the Lean compiler
    - Checks exit code and detects `sorry`/`sorryAx` in output
    - Tries ordered tactic candidates (rfl, simp, ring, etc.) based on AST analysis
    - Repeats until success or max iterations
-   - **Strict**: Only reports success if final proof contains no `sorry`
+   - **Strict**: Only reports success if final proof contains no `sorry`, the statement round-trips to the input AST, and the parsed axiom report is clean
 4. **Audit Trail**: Logs all attempts in `traces.json`
 5. **Success Criteria**: Returns exit code 0 only when verified without `sorries`
 
@@ -198,17 +199,19 @@ Generates: `theorem qed_goal (x : Nat) : x + 0 = x := by` + `rfl` (no `sorry`).
 python3 agentic_pipeline.py "(a+b)^2 = a^2 + 2ab + b^2"
 ```
 Generates: `import Mathlib.Tactic` + theorem with `ring` tactic (no `sorry`).
-The implicit product `2ab` is rendered as `2 * a * b`, so Lean reads the
-statement the user wrote.
+The parsed implicit product `2ab` is rendered by the canonical AST printer
+as `((2 * a) * b)`, so Lean checks the statement represented by the AST.
 
 ### LaTeX-like input
 
 ```bash
 python3 agentic_pipeline.py "\frac{a}{b} = c"
 ```
-The macros are expanded into Lean's vocabulary before the theorem is
-built, so the compiler is handed a term it can read (`((a) / (b)) = c`)
-rather than the LaTeX the user typed.
+Declared macros are expanded only through the parser's declared vocabulary
+(`parser.SUPPORTED_MACROS`) and the theorem is printed from the resulting
+AST (`(a / b) = c`), then reparsed and canonically compared with the input
+AST before success. Unknown macros and malformed input fail closed; QED does
+not claim arbitrary LaTeX support.
 
 ## Example of Verified Output
 

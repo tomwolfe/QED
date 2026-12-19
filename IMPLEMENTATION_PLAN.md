@@ -9,7 +9,7 @@ This document outlines the implementation plan to fix the QED Lean 4 agentic pip
 Based on the review, the project is approximately **10-20% complete** relative to its stated mission. Key issues:
 
 1. **Validator is too permissive** - accepts "hello world" as mathematical input
-2. **No real LaTeX parsing** - input is directly interpolated into Lean
+2. **Historical baseline issue (resolved in current code): no real LaTeX parsing** - input was directly interpolated into Lean before the canonical AST printer/strict parser; current code parses the declared grammar, prints from the AST, and fails closed on unknown macros/malformed input (see README.md and IMPLEMENTATION_SUMMARY.md)
 3. **Tactic loop doesn't modify proofs** - selects tactics but never writes them
 4. **Success is not properly verified** - `sorry` can be treated as success
 5. **Missing imports and declarations** - no `import Mathlib.Tactic`, no variable quantification

@@ -344,3 +344,43 @@ def test_existing_public_parser_helpers_remain_compatible():
     assert isinstance(ode, ODE)
     assert ast_to_lean(ode) == "dA_1/dt = ((-k) * A_1)"
     assert ode_vars == ["A_1", "k"]
+
+
+def test_documentation_truth_pins_canonical_ast_and_macro_vocabulary():
+    from pathlib import Path as _Path
+    from parser import SUPPORTED_MACROS
+    readme = _Path("README.md").read_text(encoding="utf-8")
+    lower = readme.lower()
+    assert "canonical ast" in lower
+    assert "SUPPORTED_MACROS" in readme
+    assert "fail closed" in lower
+    assert "unknown macro" in lower
+    assert "not an arbitrary latex" in lower or "does not\nnot claim arbitrary latex" in lower
+    summary = _Path("IMPLEMENTATION_SUMMARY.md").read_text(encoding="utf-8")
+    assert "interpolates the statement *as written*" not in summary
+    assert "canonical AST printer" in summary
+    assert "SUPPORTED_MACROS" in summary
+    plan = _Path("IMPLEMENTATION_PLAN.md").read_text(encoding="utf-8")
+    assert "Historical baseline issue (resolved in current code)" in plan
+    assert r"\frac" in SUPPORTED_MACROS and r"\cdot" in SUPPORTED_MACROS
+    assert r"\le" in SUPPORTED_MACROS and r"\leq" in SUPPORTED_MACROS
+    assert r"\lt" in SUPPORTED_MACROS and r"\gt" in SUPPORTED_MACROS
+
+
+def test_core_scope_quarantines_downstream_exports():
+    import json as _json
+    from pathlib import Path as _Path
+    scope = _json.loads(_Path("CORE_SCOPE.json").read_text(encoding="utf-8"))
+    for mod in ("parser.py", "agentic_pipeline.py", "axiom_audit.py",
+                "claim_binding.py", "artifact_guard.py"):
+        assert mod in scope["core_modules"]
+    assert "test_semantic_closure.py" in scope["core_tests"]
+    assert "test_semantic_binding.py" in scope["core_tests"]
+    quarantined = set(scope["quarantined_downstream_exports"])
+    for name in ("AureliusExport.lean", "VeriTrialExport.lean",
+                 "DriftExport.lean", "EmergentiaExport.lean",
+                 "Compartmental.lean", "verify_pbpk_lemmas.py",
+                 "scripts/check_aurelius_export.py",
+                 "scripts/check_fin14_exports.py"):
+        assert name in quarantined
+    assert scope["required_model"] == "opencode-go/deepseek-v4.1-flash"

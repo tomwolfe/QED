@@ -8,7 +8,7 @@ A CLI-based agentic pipeline that converts constrained mathematical statements (
 ### Key Features Implemented
 
 1. **Input Validation** ✓
-   - Regex-based parsing of LaTeX mathematical statements
+   - Strict AST parsing of the declared mathematical statement grammar (not arbitrary LaTeX)
    - Rejects ambiguous or non-mathematical input (e.g., "hello world", empty input)
    - Accepts MVP inputs: "0 = 0", "Nat.succ 0 = 1", "x + 0 = x", "(a+b)^2 = a^2 + 2ab + b^2", "-1 + 1 = 0", "x < x + 1"
 
@@ -69,14 +69,18 @@ A CLI-based agentic pipeline that converts constrained mathematical statements (
    - Declares free variables as theorem parameters
    - Chooses type-appropriate defaults from the statement's AST (see 10)
    - Generates valid Lean syntax with proper spacing
-   - Renders the statement in Lean's vocabulary before it is interpolated:
-     implicit products ("2ab" -> "2 * a * b"), LaTeX-like macros ("\frac",
-     "\cdot", "\le", "a^{2}") and "!=" (Lean spells it "≠"), so the compiler
-     is handed the statement the user wrote rather than the text they typed
+   - Renders the theorem statement from the parsed AST with a canonical AST
+     printer (not by interpolating input text): implicit products ("2ab" ->
+     "((2 * a) * b)"), declared macros ("\frac", "\cdot", "\le", "a^{2}"),
+     and "!=" -> "≠". Unknown macros, malformed input, and unsupported
+     statements fail closed; QED does not claim arbitrary LaTeX translation.
    - Keeps a qualified name applied to an operand an APPLICATION ("Nat.succ 0"),
      because Lean has no "Nat.succ * 0"
    - Ascribes the type of a closed statement inside the statement, so Lean
      elaborates it at the type the pipeline inferred
+   - Reparses/canonically compares the printed statement against the input AST
+     and binds inferred type, binders, denominator assumptions, statement hash,
+     proof source hash, and the parsed axiom report in every successful result/trace
 
 9. **Tactic Policy (AST-Aware)** ✓ (Hardened via Tether Mission qed-04)
    - The policy is decided from the statement's AST, never from its TEXT: the
@@ -242,10 +246,10 @@ AND compiler output contains no "sorryAx"
 ### Known Limitations
 - Requires Mathlib4 for some tactics (ring, linarith, omega)
 - Limited to constrained arithmetic expressions (not arbitrary LaTeX)
-- The parser accepts the LaTeX-like vocabulary above, but the Lean code generator
-  interpolates the statement *as written*: a statement that uses LaTeX-only
-  syntax (`\le`, `\frac`, `a^{2}`) parses, and is then rejected by the Lean
-  compiler. Write the statement in Lean-compatible syntax to have it proved.
+- The parser and canonical AST printer support only the declared grammar and
+  declared macro vocabulary (`parser.SUPPORTED_MACROS`, including `\le`,
+  `\frac`, `a^{2}`). Unknown macros, malformed input, and unsupported
+  statements (including arbitrary LaTeX) fail closed with a precise reason.
 - Type inference is heuristic-based, not full typeclass synthesis
 - Lean 4 toolchain must be available via elan
 - Complex proofs requiring deep tactic sequences may need manual intervention

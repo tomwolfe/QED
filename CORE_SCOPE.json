@@ -1,0 +1,33 @@
+{
+  "bounded_universe": "QED core with tether/ and QED/ only; downstream sibling repos absent",
+  "core_modules": [
+    "parser.py",
+    "agentic_pipeline.py",
+    "axiom_audit.py",
+    "claim_binding.py",
+    "artifact_guard.py"
+  ],
+  "core_tests": [
+    "test_pipeline.py",
+    "test_axiom_audit.py",
+    "test_semantic_closure.py",
+    "test_semantic_binding.py",
+    "run_tests.py",
+    "conftest.py"
+  ],
+  "quarantined_downstream_exports": [
+    "AureliusExport.lean",
+    "VeriTrialExport.lean",
+    "DriftExport.lean",
+    "EmergentiaExport.lean",
+    "Compartmental.lean",
+    "verify_pbpk_lemmas.py",
+    "scripts/check_aurelius_export.py",
+    "scripts/check_fin14_exports.py",
+    "missions/qed-fin14-export.yaml",
+    "missions/qed-multi-axiom-gate.yaml",
+    "missions/qed-veritrial-formal-pipeline.yaml"
+  ],
+  "declared_macro_vocabulary_symbol": "parser.SUPPORTED_MACROS",
+  "required_model": "opencode-go/deepseek-v4.1-flash"
+}
