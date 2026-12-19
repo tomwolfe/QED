@@ -8,6 +8,7 @@ import re
 import sys
 import os
 import json
+import hashlib
 import subprocess
 import tempfile
 from dataclasses import dataclass, field
@@ -52,6 +53,315 @@ from parser import (
     Neg,
     Num,
 )
+
+
+ALLOWED_AXIOMS: frozenset[str] = frozenset(
+    {"propext", "Classical.choice", "Quot.sound"}
+)
+
+_THEOREM_DECL_RE = re.compile(
+    r"^[ \t]*(?:@\[[^\]]*\][ \t]*)*"
+    r"(?:(?:private|protected|noncomputable|unsafe|partial)[ \t]+)*"
+    r"(?:theorem|lemma)[ \t]+([A-Za-z_][A-Za-z0-9_'.]*)",
+    re.MULTILINE,
+)
+
+_POSITIVITY_BINDER_RE = re.compile(
+    r"^\(\s*[A-Za-z_]\w*\s*:\s*0\s*(?:<|≤)\s*.+\)$"
+)
+
+
+def build_statement_binding(
+    expression: str,
+    node: Optional[ASTNode],
+    lean_code: str,
+    inferred_type: str,
+    free_vars: Sequence[str],
+    hypotheses: Sequence[str],
+) -> Dict[str, Any]:
+    """Build the canonical statement/proof binding for a verified theorem.
+
+    The statement hash is taken over the parser's canonical Lean rendering
+    of the AST (never over the raw input text), and the proof hash is taken
+    over the exact source string handed to the compiler.
+    """
+    canonical = ast_to_lean(node)
+    if canonical is None:
+        raise ValueError(
+            f"cannot build statement binding: unsupported statement "
+            f"{expression!r}"
+        )
+    if not isinstance(lean_code, str):
+        raise ValueError("cannot build statement binding: lean_code is not a string")
+    header, header_error = _extract_theorem_header(lean_code)
+    if header_error or header is None:
+        # Without a parseable theorem header we cannot derive the emitted
+        # binders from the source; keep only explicit caller-provided ones.
+        denominator_assumptions = list(hypotheses or [])
+    else:
+        # Record what the theorem actually declares, not an un-emitted guess.
+        denominator_assumptions = _extract_emitted_positivity_binders(lean_code)
+    return {
+        "inferred_type": inferred_type,
+        "free_vars": list(free_vars or []),
+        "denominator_assumptions": denominator_assumptions,
+        "statement_canonical": canonical,
+        "statement_hash": hashlib.sha256(canonical.encode("utf-8")).hexdigest(),
+        "proof_sha256": hashlib.sha256(lean_code.encode("utf-8")).hexdigest(),
+    }
+
+
+def _extract_theorem_header(lean_code: str) -> Tuple[Optional[Dict[str, str]], str]:
+    """Extract the unique theorem declaration, its binders and its statement.
+
+    Returns ``(parts, error)`` where ``parts`` has ``name``, ``binders`` and
+    ``statement``.  Anything ambiguous or malformed fails closed with a
+    precise reason.
+    """
+    if not isinstance(lean_code, str) or not lean_code.strip():
+        return None, "theorem binding check failed: empty or non-string lean_code"
+    decls = list(_THEOREM_DECL_RE.finditer(lean_code))
+    if not decls:
+        return None, "theorem binding check failed: no theorem declaration found"
+    if len(decls) != 1:
+        return None, (
+            "theorem binding check failed: expected exactly one theorem "
+            f"declaration, found {len(decls)}"
+        )
+    decl = decls[0]
+    assign = re.search(r":=\s*by\b", lean_code[decl.end():])
+    if assign is None:
+        return None, (
+            "theorem binding check failed: missing ' := by' proof block"
+        )
+    assign_start = decl.end() + assign.start()
+    header = lean_code[decl.end():assign_start]
+    depth = 0
+    colon = None
+    for idx, ch in enumerate(header):
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth -= 1
+            if depth < 0:
+                return None, (
+                    "theorem binding check failed: unbalanced binder delimiters"
+                )
+        elif ch == ":" and depth == 0:
+            colon = idx
+            break
+    if depth != 0:
+        return None, (
+            "theorem binding check failed: unbalanced binder delimiters"
+        )
+    if colon is None:
+        return None, (
+            "theorem binding check failed: missing ':' theorem statement "
+            "separator"
+        )
+    binders = header[:colon].strip()
+    statement = header[colon + 1:].strip()
+    if not statement:
+        return None, (
+            "theorem binding check failed: empty theorem statement"
+        )
+    return {
+        "name": decl.group(1),
+        "binders": binders,
+        "statement": statement,
+    }, ""
+
+
+def _extract_emitted_positivity_binders(lean_code: str) -> List[str]:
+    """The positivity/non-strict binders actually emitted in the theorem."""
+    header, error = _extract_theorem_header(lean_code)
+    if error or header is None:
+        return []
+    text = header["binders"]
+    binders: List[str] = []
+    i = 0
+    n = len(text)
+    while i < n:
+        if text[i] != "(":
+            i += 1
+            continue
+        depth = 0
+        start = i
+        while i < n:
+            if text[i] == "(":
+                depth += 1
+            elif text[i] == ")":
+                depth -= 1
+                if depth == 0:
+                    i += 1
+                    break
+            i += 1
+        if depth != 0:
+            return []
+        group = text[start:i].strip()
+        if _POSITIVITY_BINDER_RE.match(group):
+            binders.append(group)
+    return binders
+
+
+def _strip_exact_type_ascriptions(text: str, lean_type: str) -> Optional[str]:
+    """Remove only ``(inner : lean_type)`` wrappers from *text*."""
+    out: List[str] = []
+    i = 0
+    n = len(text)
+    while i < n:
+        if text[i] != "(":
+            out.append(text[i])
+            i += 1
+            continue
+        depth = 0
+        j = i
+        while j < n:
+            if text[j] == "(":
+                depth += 1
+            elif text[j] == ")":
+                depth -= 1
+                if depth == 0:
+                    break
+            j += 1
+        if j >= n:
+            return None
+        inner = text[i + 1:j]
+        inner_depth = 0
+        colon = None
+        for k, ch in enumerate(inner):
+            if ch in "([{":
+                inner_depth += 1
+            elif ch in ")]}":
+                inner_depth -= 1
+            elif ch == ":" and inner_depth == 0:
+                colon = k
+                break
+        if colon is not None:
+            left = inner[:colon].strip()
+            right = inner[colon + 1:].strip()
+            if right == lean_type and left:
+                out.append(left)
+                i = j + 1
+                continue
+        out.append(text[i:j + 1])
+        i = j + 1
+    return "".join(out)
+
+
+def _verify_statement_binding(
+    node: Optional[ASTNode],
+    inferred_type: str,
+    lean_code: str,
+) -> Tuple[bool, str]:
+    """Fail-closed check that *lean_code* states the canonical AST *node*.
+
+    Extracts the theorem statement text, reparses it strictly through the
+    parser, and requires the reparsed canonical rendering to equal
+    ``ast_to_lean(node)``.  Closed statements may carry the exact generated
+    type-ascription wrapper for the inferred type; any other difference,
+    malformed text, or parse failure fails closed.
+    """
+    expected = ast_to_lean(node)
+    if expected is None:
+        return False, (
+            "theorem binding check failed: unsupported AST has no canonical "
+            "Lean statement"
+        )
+    header, error = _extract_theorem_header(lean_code)
+    if error or header is None:
+        return False, error or "theorem binding check failed: missing theorem header"
+    statement = header["statement"]
+    if not statement.strip():
+        return False, "theorem binding check failed: missing theorem statement"
+
+    # Fast path: the statement text strict-parses.  Its reparsed canonical
+    # AST must equal the canonical AST of the original expression.
+    parsed, _free_vars, parse_error = parse_statement_strict(statement)
+    if parse_error is None and parsed is not None:
+        reparsed_canonical = ast_to_lean(parsed)
+        if reparsed_canonical is None:
+            return False, (
+                "theorem binding check failed: reparsed theorem statement "
+                "has no canonical Lean rendering"
+            )
+        if reparsed_canonical != expected:
+            return False, (
+                "theorem binding check failed: theorem statement mismatch "
+                f"(found {reparsed_canonical!r}, expected {expected!r})"
+            )
+        return True, ""
+
+    # Closed statements are emitted with both sides ascribed at the inferred
+    # type.  Accept ONLY the exact generated ascription form, then reparse
+    # the underlying statement to prove its canonical AST matches.
+    lean_type = "ℝ" if inferred_type == "Real" else inferred_type
+    ascribed = _ascribe_sides(expected, lean_type) if lean_type else None
+    if ascribed is not None and re.sub(r"\s+", " ", statement).strip() == re.sub(
+        r"\s+", " ", ascribed
+    ).strip():
+        plain = _strip_exact_type_ascriptions(statement, lean_type)
+        if plain is None:
+            return False, (
+                "theorem binding check failed: could not strip ascribed "
+                "theorem statement"
+            )
+        parsed_plain, _free_vars, plain_error = parse_statement_strict(plain)
+        if plain_error is not None or parsed_plain is None:
+            return False, (
+                "theorem binding check failed: could not reparse ascribed "
+                f"theorem statement: {plain_error or 'unparseable'}"
+            )
+        reparsed_canonical = ast_to_lean(parsed_plain)
+        if reparsed_canonical != expected:
+            return False, (
+                "theorem binding check failed: ascribed statement reparses "
+                f"to {reparsed_canonical!r}, expected {expected!r}"
+            )
+        return True, ""
+
+    return False, (
+        "theorem binding check failed: theorem statement is missing, "
+        f"malformed, or does not parse canonically ({parse_error or 'parse error'})"
+    )
+
+
+def _output_line_for_match(output: str, start: int, end: int) -> str:
+    """Return the complete stripped output line containing a regex match."""
+    line_start = output.rfind("\n", 0, start) + 1
+    line_end = output.find("\n", end)
+    if line_end == -1:
+        line_end = len(output)
+    return output[line_start:line_end].strip()
+
+
+def _validate_clean_axiom_report(
+    report: Any,
+) -> Tuple[bool, str]:
+    """Fail-closed revalidation of a parsed axiom report structure."""
+    if not isinstance(report, dict):
+        return False, "missing parsed axiom report"
+    target = report.get("target")
+    if not isinstance(target, str) or not target.strip():
+        return False, "axiom report is missing the target theorem name"
+    axioms = report.get("axioms")
+    if not isinstance(axioms, list):
+        return False, "axiom report is missing the axiom list"
+    for ax in axioms:
+        if not isinstance(ax, str) or not ax.strip():
+            return False, "axiom report contains an invalid axiom entry"
+        if re.search(r"\bsorry", ax, re.IGNORECASE):
+            return False, f"axiom report shows sorry ({ax})"
+        if re.search(r"\b(?:admit|axiom)\b", ax):
+            return False, f"axiom report shows forbidden axiom ({ax})"
+        if ax not in ALLOWED_AXIOMS:
+            return False, f"axiom report contains unapproved axiom ({ax})"
+    if report.get("clean") is not True:
+        return False, "axiom report is not marked clean"
+    raw_line = report.get("raw_line")
+    if not isinstance(raw_line, str) or not raw_line.strip():
+        return False, "axiom report is missing the raw report line"
+    return True, ""
 
 
 def _collect_division_numerator_vars(node: object, result: set[str]) -> None:
@@ -1012,41 +1322,22 @@ class LeanAgenticPipeline:
             re.MULTILINE,
         )
 
-    def _verify_no_sorry_axioms(self, temp_path: str) -> Tuple[bool, str]:
-        """
-        Verify that a compiled theorem doesn't use sorry axioms.
-        
-        Runs `#print axioms theorem_name` to check the axiom set.
-        
-        The check FAILS CLOSED. A file that does not compile, or a file whose
-        axioms report is not produced, yields "not clean" -- never "clean".
-        The previous version never looked at the compiler's exit code and
-        never required the report to exist, so it certified files it had
-        not actually inspected: a file with a syntax error came back
-        "clean", and a file whose theorem was not named ``qed_goal`` came
-        back "clean" because ``#print axioms qed_goal`` errored out and
-        nothing was left to grep. Absence of evidence was being read as
-        evidence of innocence, which is the one thing a no-sorry gate must
-        never do.
-        
-        Args:
-            temp_path: Path to the temporary .lean file
-            
-        Returns:
-            (is_clean, reason) - is_clean is True if no sorry axioms found
-        """
+    def _verified_axiom_report(
+        self, temp_path: str
+    ) -> Tuple[bool, str, Optional[Dict[str, Any]]]:
+        """Fail-closed axiom-report check returning the parsed report dict."""
         verify_path = temp_path + ".verify.lean"
+        self._last_axiom_report = None
         try:
             with open(temp_path, 'r') as f:
                 original_content = f.read()
 
-            # Bind the report to the declaration that is really in the file.
             names = self._declared_theorem_names(original_content)
             if not names:
                 return False, (
                     "Axiom verification failed (fail-closed): the file "
                     "declares no theorem, so no axiom set could be checked"
-                )
+                ), None
             target = (
                 self.GOAL_THEOREM_NAME
                 if self.GOAL_THEOREM_NAME in names
@@ -1056,7 +1347,7 @@ class LeanAgenticPipeline:
             verify_code = original_content + f"\n#print axioms {target}\n"
             with open(verify_path, 'w') as f:
                 f.write(verify_code)
-            
+
             result = subprocess.run(
                 self._compile_lean_cmd(verify_path),
                 capture_output=True,
@@ -1064,65 +1355,80 @@ class LeanAgenticPipeline:
                 timeout=self.lean_compile_timeout,
                 env=self._compile_env()
             )
-            
             output = result.stdout + result.stderr
-
-            # A verify file that did not compile tells us NOTHING about the
-            # axiom set, so it cannot be reported as clean.
             if result.returncode != 0:
                 return False, (
                     "Axiom verification failed (fail-closed): the axioms "
                     f"check did not compile (exit {result.returncode})"
-                )
+                ), None
 
-            # The axioms report is the structured evidence we asked for.
-            # Parse it instead of grepping the whole output, so the verdict
-            # is about THIS theorem's axiom set.
             depends = re.search(
                 r"'%s' depends on axioms:\s*\[([^\]]*)\]" % re.escape(target),
                 output,
             )
             if depends:
+                raw_line = _output_line_for_match(
+                    output, depends.start(), depends.end())
+                raw_axioms = depends.group(1).strip()
+                if not raw_axioms:
+                    return False, "malformed axioms report (empty dependency list)", None
                 axioms = [
-                    a.strip() for a in depends.group(1).split(',') if a.strip()
+                    a.strip() for a in raw_axioms.split(',') if a.strip()
                 ]
-                sorry_axioms = [a for a in axioms if re.search(r'\bsorry', a)]
-                if sorry_axioms:
-                    return False, (
-                        "#print axioms shows sorry ("
-                        + ", ".join(sorry_axioms) + ")"
-                    )
-                # Belt and braces: a sorry mention anywhere in the output
-                # (e.g. a warning about a different declaration in the same
-                # file) is a leak, whatever this theorem's axiom list says.
-                # Evaluated through the full gate so `sorryAx`, `admit` and
-                # `axiom` leak the same way `sorry` does.
+                if not axioms:
+                    return False, "malformed axioms report (empty dependency list)", None
+                report = {
+                    "target": target,
+                    "axioms": axioms,
+                    "clean": True,
+                    "raw_line": raw_line,
+                }
+                ok, reason = _validate_clean_axiom_report(report)
+                if not ok:
+                    return False, reason, None
                 if self.check_for_sorry('', output)[0]:
-                    return False, "#print axioms shows sorry"
-                return True, ""
+                    return False, "#print axioms shows sorry", None
+                self._last_axiom_report = report
+                return True, "", report
 
-            if re.search(
+            no_dep = re.search(
                 r"'%s' does not depend on any axioms" % re.escape(target),
                 output,
-            ):
+            )
+            if no_dep:
+                raw_line = _output_line_for_match(
+                    output, no_dep.start(), no_dep.end())
+                report = {
+                    "target": target,
+                    "axioms": [],
+                    "clean": True,
+                    "raw_line": raw_line,
+                }
+                ok, reason = _validate_clean_axiom_report(report)
+                if not ok:
+                    return False, reason, None
                 if self.check_for_sorry('', output)[0]:
-                    return False, "#print axioms shows sorry"
-                return True, ""
+                    return False, "#print axioms shows sorry", None
+                self._last_axiom_report = report
+                return True, "", report
 
-            # No report for the target: the check learned nothing, so it
-            # cannot certify anything.
             return False, (
                 "Axiom verification failed (fail-closed): no axioms report "
                 f"for '{target}' was produced"
-            )
-            
+            ), None
         except Exception as e:
-            return False, f"Axiom verification failed (fail-closed): {e}"
+            return False, f"Axiom verification failed (fail-closed): {e}", None
         finally:
             try:
                 os.unlink(verify_path)
             except Exception:
                 pass
+
+    def _verify_no_sorry_axioms(self, temp_path: str) -> Tuple[bool, str]:
+        """Compatibility 2-tuple wrapper; stores report on self."""
+        ok, reason, report = self._verified_axiom_report(temp_path)
+        self._last_axiom_report = report if ok else None
+        return ok, reason
 
     def _source_on_disk_is_clean(self, temp_path: str) -> Tuple[bool, str]:
         """Re-read the compiled file and confirm it still has no sorry.
@@ -1639,8 +1945,16 @@ class LeanAgenticPipeline:
                 'attempts': []
             }
         
-        # Parse expression
-        eq, free_vars = parse_equation(expression)
+        # Parse expression strictly from the same AST used for generation
+        node, free_vars, strict_error = parse_statement_strict(expression)
+        if strict_error is not None or node is None:
+            return {
+                'success': False,
+                'error': strict_error or 'parse error: unsupported statement',
+                'lean_code': None,
+                'attempts': []
+            }
+        inferred_type = self._get_var_type(list(free_vars or []), expression)
 
         # Generate base Lean code
         base_code = self.generate_lean_code(expression, free_vars or [])
@@ -1684,6 +1998,12 @@ class LeanAgenticPipeline:
                 
                 # Success if compiled without sorry
                 if result.returncode == 0 and not has_sorry:
+                    binding_ok, binding_reason = _verify_statement_binding(
+                        node, inferred_type, lean_code)
+                    if not binding_ok:
+                        attempt['binding_error'] = binding_reason
+                        continue
+
                     # Post-compilation re-read: the gate is evaluated on the
                     # FILE, not only on the string that was handed to the
                     # compiler. The file is what a reviewer re-checks, so a
@@ -1694,11 +2014,19 @@ class LeanAgenticPipeline:
                         attempt['has_sorry'] = True
                         attempt['sorry_reason'] = f"Post-compilation source re-read: {disk_reason}"
                         continue
-                    
+
                     # Additional verification: check axioms if compilation succeeded
                     axioms_clean, axioms_reason = self._verify_no_sorry_axioms(temp_path)
-                    
                     if axioms_clean:
+                        axiom_report = getattr(self, '_last_axiom_report', None)
+                        report_ok, report_reason = _validate_clean_axiom_report(axiom_report)
+                        if not report_ok:
+                            axioms_clean, axioms_reason = False, report_reason
+
+                    if axioms_clean:
+                        binding = build_statement_binding(
+                            expression, node, lean_code, inferred_type,
+                            list(free_vars or []), [])
                         return {
                             'success': True,
                             'lean_code': lean_code,
@@ -1708,7 +2036,9 @@ class LeanAgenticPipeline:
                                 'source_check': 'passed',
                                 'compiler_check': 'passed',
                                 'axioms_check': 'passed'
-                            }
+                            },
+                            **binding,
+                            'axiom_report': axiom_report,
                         }
                     else:
                         # Axioms check failed - this is a sorry leak
@@ -1799,6 +2129,11 @@ class LeanAgenticPipeline:
                             }
                             attempts.append(attempt)
                             if result.returncode == 0 and not has_sorry:
+                                binding_ok, binding_reason = _verify_statement_binding(
+                                    node, inferred_type, lean_code)
+                                if not binding_ok:
+                                    attempt['binding_error'] = binding_reason
+                                    continue
                                 # Same gate as the static path: re-read the
                                 # file that was actually compiled, so a
                                 # sorry-bearing artefact cannot be reported
@@ -1817,6 +2152,14 @@ class LeanAgenticPipeline:
                                     self._verify_no_sorry_axioms(temp_path)
                                 )
                                 if axioms_clean:
+                                    axiom_report = getattr(self, '_last_axiom_report', None)
+                                    report_ok, report_reason = _validate_clean_axiom_report(axiom_report)
+                                    if not report_ok:
+                                        axioms_clean, axioms_reason = False, report_reason
+                                if axioms_clean:
+                                    binding = build_statement_binding(
+                                        expression, node, lean_code, inferred_type,
+                                        list(free_vars or []), [])
                                     return {
                                         'success': True,
                                         'lean_code': lean_code,
@@ -1827,6 +2170,8 @@ class LeanAgenticPipeline:
                                             'compiler_check': 'passed',
                                             'axioms_check': 'passed',
                                         },
+                                        **binding,
+                                        'axiom_report': axiom_report,
                                     }
                                 else:
                                     attempt['has_sorry'] = True
@@ -2020,37 +2365,63 @@ class LeanAgenticPipeline:
         return True
 
     def run(self, latex_input: str, max_iterations: int = 15) -> Dict[str, Any]:
-        """
-        Run the full pipeline on mathematical input.
-
-        The audit trail and the verified artefact are written here, not only
-        in the CLI: they are the pipeline's outputs, so a programmatic
-        caller gets the same files a command-line caller does.
-
-        Args:
-            latex_input: Mathematical expression
-            max_iterations: Maximum number of tactic attempts
-            
-        Returns:
-            Dictionary with results
-        """
+        """Run the full pipeline and enforce the final fail-closed binding gate."""
         result = self.execute_tactic_loop(latex_input, max_iterations)
-        # Final gate: success must never carry a sorry placeholder.  The loop
-        # already enforces this, but a last check here keeps a future
-        # success-path bug from being reported (or written) as verified.
         if result.get('success'):
-            lean_code = result.get('lean_code') or ''
-            has_sorry, sorry_reason = self.check_for_sorry(lean_code, '')
-            if has_sorry:
+            def _fail_final(message: str) -> None:
                 result['success'] = False
-                result['error'] = (
-                    f"Rejected verified claim with sorry placeholder: {sorry_reason}"
-                )
+                result['error'] = message
                 result['lean_code'] = ''
                 result.pop('tactic', None)
                 result.pop('verification', None)
-        # The artefact first, the trail last: the trail is the record of
-        # the run, so it is written once everything else is settled.
+                for key in (
+                    'inferred_type', 'free_vars', 'denominator_assumptions',
+                    'statement_canonical', 'statement_hash', 'proof_sha256',
+                    'axiom_report',
+                ):
+                    result.pop(key, None)
+
+            lean_code = result.get('lean_code') or ''
+            has_sorry, sorry_reason = self.check_for_sorry(lean_code, '')
+            if has_sorry:
+                _fail_final(
+                    f"Rejected verified claim with sorry placeholder: {sorry_reason}")
+            else:
+                proof_sha = hashlib.sha256(lean_code.encode('utf-8')).hexdigest()
+                if result.get('proof_sha256') != proof_sha:
+                    _fail_final(
+                        "final gate rejected: proof source/hash mismatch")
+                else:
+                    node, free_vars, parse_error = parse_statement_strict(latex_input)
+                    canonical = ast_to_lean(node) if node is not None else None
+                    binding_ok = (
+                        parse_error is None
+                        and node is not None
+                        and canonical is not None
+                        and result.get('statement_canonical') == canonical
+                        and result.get('statement_hash') == hashlib.sha256(
+                            canonical.encode('utf-8')).hexdigest()
+                        and result.get('free_vars') == list(free_vars or [])
+                        and isinstance(result.get('inferred_type'), str)
+                        and bool(result.get('inferred_type'))
+                        and isinstance(result.get('denominator_assumptions'), list)
+                    )
+                    if not binding_ok:
+                        _fail_final(
+                            "final gate rejected: statement binding metadata "
+                            "does not match the parsed AST")
+                    else:
+                        stmt_ok, stmt_reason = _verify_statement_binding(
+                            node, result.get('inferred_type'), lean_code)
+                        if not stmt_ok:
+                            _fail_final(
+                                f"final gate rejected: {stmt_reason}")
+                        else:
+                            report_ok, report_reason = _validate_clean_axiom_report(
+                                result.get('axiom_report'))
+                            if not report_ok:
+                                _fail_final(
+                                    "final gate rejected: " + report_reason)
         self.write_artifact(result)
         self.write_trace(result)
         return result

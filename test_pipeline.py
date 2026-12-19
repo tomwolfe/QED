@@ -1836,10 +1836,18 @@ def test_agentic_adapter_called_on_failure(monkeypatch: Any) -> None:
 
     monkeypatch.setattr(subprocess, 'run', _mock_run)
 
-    # Patch _verify_no_sorry_axioms to always pass
+    # Patch _verify_no_sorry_axioms with a genuine clean axiom report.
+    def _clean_axioms(self, path):
+        self._last_axiom_report = {
+            'target': self.GOAL_THEOREM_NAME,
+            'axioms': [],
+            'clean': True,
+            'raw_line': "'qed_goal' does not depend on any axioms",
+        }
+        return True, ''
+
     monkeypatch.setattr(
-        LeanAgenticPipeline, '_verify_no_sorry_axioms',
-        lambda self, path: (True, ''),
+        LeanAgenticPipeline, '_verify_no_sorry_axioms', _clean_axioms,
     )
     # Patch check_for_sorry to always return clean
     monkeypatch.setattr(
