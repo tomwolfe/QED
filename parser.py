@@ -245,6 +245,20 @@ def _expand_latex_structures(expr: str) -> str:
     return result
 
 
+# The complete declared LaTeX macro vocabulary understood by
+# ``expand_latex_macros``.  Unsupported control words are deliberately not
+# expanded so callers fail closed rather than silently reading a macro's tail
+# as an identifier.
+SUPPORTED_MACROS = frozenset({
+    r'\frac', r'\dfrac', r'\tfrac',
+    r'\left', r'\right',
+    r'\cdot', r'\times', r'\div',
+    r'\lt', r'\gt', r'\leq', r'\geq', r'\le', r'\ge',
+    r'\neq', r'\ne',
+    r'\,', r'\;', r'\!', r'\ ',
+})
+
+
 def expand_latex_macros(expr: str) -> str:
     """Expand LaTeX-like macros into the plain operator vocabulary.
 
@@ -676,6 +690,188 @@ def parse_ode(expression: str) -> Tuple[Optional[ODE], Optional[List[str]]]:
         return (None, None)
     free_vars = extract_free_variables(rhs)
     return (ODE(var, rhs), free_vars)
+
+def ast_to_lean(node: Optional[ASTNode]) -> Optional[str]:
+    """Render an AST node as a canonical, fully-parenthesized Lean term.
+
+    The printer uses the parsed AST only -- never the input text.  Binary
+    arithmetic operations are wrapped in explicit parentheses and relation
+    nodes use Lean spellings (``≠``, ``≤``, ``≥``).  Unsupported node types
+    (quantifiers, implications, unknown operators, ``None``) return ``None``
+    so callers fail closed.
+    """
+    if node is None:
+        return None
+    if isinstance(node, Num):
+        if isinstance(node.value, bool) or not isinstance(node.value, int):
+            return None
+        return str(node.value)
+    if isinstance(node, Var):
+        if not isinstance(node.name, str) or not node.name:
+            return None
+        return node.name
+    if isinstance(node, Neg):
+        inner = ast_to_lean(node.expr)
+        if inner is None:
+            return None
+        return '(-' + inner + ')'
+    if isinstance(node, BinOp):
+        if node.op not in ('+', '-', '*', '/', '^'):
+            return None
+        left = ast_to_lean(node.left)
+        right = ast_to_lean(node.right)
+        if left is None or right is None:
+            return None
+        return '(' + left + ' ' + node.op + ' ' + right + ')'
+    if isinstance(node, (Eq, Ne, Lt, Le, Gt, Ge)):
+        left = ast_to_lean(node.left)
+        right = ast_to_lean(node.right)
+        if left is None or right is None:
+            return None
+        symbol = {Eq: '=', Ne: '≠', Lt: '<', Le: '≤', Gt: '>', Ge: '≥'}[type(node)]
+        return left + ' ' + symbol + ' ' + right
+    if isinstance(node, ODE):
+        if not isinstance(node.var, str) or not re.fullmatch(r'[A-Za-z_]\w*', node.var):
+            return None
+        rhs = ast_to_lean(node.rhs)
+        if rhs is None:
+            return None
+        return 'd' + node.var + '/dt = ' + rhs
+    return None
+
+
+def _unsupported_latex_macro(expr: str) -> Optional[str]:
+    """Return a precise error if *expr* contains an undeclared backslash macro."""
+    i = 0
+    n = len(expr)
+    while i < n:
+        if expr[i] != '\\':
+            i += 1
+            continue
+        if i + 1 >= n:
+            return "malformed LaTeX macro: trailing backslash with no macro name"
+        nxt = expr[i + 1]
+        if nxt.isalpha():
+            j = i + 2
+            while j < n and expr[j].isalpha():
+                j += 1
+            token = expr[i:j]
+        else:
+            token = expr[i:i + 2]
+        if token not in SUPPORTED_MACROS:
+            return f"unsupported LaTeX macro {token!r}"
+        i += len(token)
+    return None
+
+
+def _unbalanced_delimiter_error(expr: str) -> Optional[str]:
+    """Return a precise error when parentheses or braces are unbalanced."""
+    stack: List[str] = []
+    pairs = {')': '(', '}': '{'}
+    for ch in expr:
+        if ch in ('(', '{'):
+            stack.append(ch)
+        elif ch in pairs:
+            if not stack or stack[-1] != pairs[ch]:
+                return f"unbalanced delimiter {ch!r}"
+            stack.pop()
+    if stack:
+        return f"unbalanced delimiter {stack[-1]!r}: missing closing delimiter"
+    return None
+
+
+def _strict_parse_expression_text(text: str) -> Tuple[Optional[ASTNode], Optional[str]]:
+    """Parse one complete expression using the existing tokenizer/AST parser."""
+    if not text.strip():
+        return (None, 'empty expression')
+    normalized = normalize_implicit_multiplication_expression(text)
+    raw_tokens = _tokenize_checked(normalized)
+    if raw_tokens is None:
+        return (None, f"malformed expression: contains characters outside the supported vocabulary in {text!r}")
+    if not raw_tokens:
+        return (None, 'empty expression')
+    tokens = normalize_implicit_multiplication(raw_tokens)
+    node, pos = parse_expression(tokens, 0)
+    if node is None:
+        bad = tokens[min(pos, len(tokens) - 1)]
+        return (None, f"malformed expression: unexpected token {bad!r}")
+    if pos != len(tokens):
+        return (None, f"unexpected trailing tokens: {' '.join(tokens[pos:])!r}")
+    return (node, None)
+
+
+def parse_statement_strict(
+    expression: str,
+) -> Tuple[Optional[ASTNode], List[str], Optional[str]]:
+    """Parse a single complete statement, failing closed on unsupported input.
+
+    Returns ``(node, free_vars, error)`` where exactly one of ``node`` or
+    ``error`` is set.  Supported statements are relations (``=``, ``!=``,
+    ``<``, ``<=``, ``>``, ``>=``) and ODEs (``d<var>/dt = <rhs>``) expressed
+    with the existing AST parser.  Unknown LaTeX macros, unbalanced
+    delimiters, malformed expressions, trailing tokens, and bare expressions
+    are rejected with a precise error string.
+    """
+    if expression is None:
+        return (None, [], 'empty input: expected a mathematical statement')
+    if not isinstance(expression, str):
+        return (None, [], 'invalid input: expected a string statement')
+    text = expression.strip()
+    if not text:
+        return (None, [], 'empty input: expected a mathematical statement')
+
+    macro_error = _unsupported_latex_macro(text)
+    if macro_error is not None:
+        return (None, [], macro_error)
+    delimiter_error = _unbalanced_delimiter_error(text)
+    if delimiter_error is not None:
+        return (None, [], delimiter_error)
+
+    expanded = expand_latex_macros(text)
+    if '\\' in expanded:
+        residual = re.search(r'\\[A-Za-z]+|\\.', expanded)
+        token = residual.group(0) if residual else '\\'
+        return (None, [], f"malformed LaTeX macro usage {token!r}")
+    if '{' in expanded or '}' in expanded:
+        return (None, [], 'unsupported or malformed LaTeX brace construct')
+
+    if _ODE_RE.match(expanded):
+        ode, ode_vars = parse_ode(expanded)
+        if ode is None:
+            return (None, [], 'malformed ODE: right-hand side must be a complete expression')
+        if ast_to_lean(ode) is None:
+            return (None, [], 'unsupported ODE: cannot render canonical Lean statement')
+        return (ode, sorted(set(ode_vars or [])), None)
+
+    rel_matches = list(re.finditer(r'!=|>=|<=|[<>]|(?<![<>=!])=', expanded))
+    if len(rel_matches) > 1:
+        return (None, [], 'malformed statement: multiple relation operators are not supported')
+    if not rel_matches:
+        node, expr_error = _strict_parse_expression_text(expanded)
+        if expr_error is not None:
+            return (None, [], f"malformed statement: {expr_error}")
+        return (None, [], 'unsupported bare expression: statement must be an equation, inequality, or ODE')
+
+    match = rel_matches[0]
+    rel_op = match.group(0)
+    left_text = expanded[:match.start()].strip()
+    right_text = expanded[match.end():].strip()
+    if not left_text:
+        return (None, [], 'malformed statement: missing left-hand side')
+    if not right_text:
+        return (None, [], 'malformed statement: missing right-hand side')
+    left, left_error = _strict_parse_expression_text(left_text)
+    if left_error is not None:
+        return (None, [], f"malformed left-hand side: {left_error}")
+    right, right_error = _strict_parse_expression_text(right_text)
+    if right_error is not None:
+        return (None, [], f"malformed right-hand side: {right_error}")
+    assert left is not None and right is not None
+    rel_nodes = {'=': Eq, '!=': Ne, '<': Lt, '<=': Le, '>': Gt, '>=': Ge}
+    node = rel_nodes[rel_op](left, right)
+    free_vars = extract_free_variables(node)
+    return (node, free_vars, None)
+
 
 def is_ode(expression: str) -> bool:
     """Return True if ``expression`` is an ODE of the form d<var>/dt = <rhs>."""

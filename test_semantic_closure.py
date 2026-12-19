@@ -1,0 +1,346 @@
+"""Deterministic parser/AST semantic-closure tests.
+
+These tests pin the declared parser grammar and LaTeX macro vocabulary,
+the strict single-statement parser's fail-closed contract, and the canonical
+AST-to-Lean printer's structure.
+"""
+
+from parser import (
+    ASTNode,
+    BinOp,
+    Eq,
+    Exists,
+    Forall,
+    Ge,
+    Gt,
+    Imp,
+    Le,
+    Lt,
+    Ne,
+    Neg,
+    Num,
+    ODE,
+    SUPPORTED_MACROS,
+    Var,
+    ast_to_lean,
+    extract_positivity_hypotheses,
+    has_rational_structure,
+    parse_equation,
+    parse_ode,
+    parse_statement_strict,
+)
+
+
+def _assert_ok(expression):
+    node, free_vars, error = parse_statement_strict(expression)
+    assert error is None, f"unexpected error for {expression!r}: {error}"
+    assert node is not None, f"expected an AST node for {expression!r}"
+    assert isinstance(free_vars, list)
+    assert free_vars == sorted(set(free_vars))
+    return node, free_vars
+
+
+def _assert_fail_closed(expression, expected_substring):
+    node, free_vars, error = parse_statement_strict(expression)
+    assert node is None, f"expected fail-closed node=None for {expression!r}"
+    assert free_vars == []
+    assert error is not None and error, (
+        f"expected a precise error for {expression!r}"
+    )
+    assert expected_substring in error, (
+        f"error for {expression!r} was {error!r}, expected "
+        f"{expected_substring!r}"
+    )
+
+
+def test_declared_macro_vocabulary_is_exact():
+    assert SUPPORTED_MACROS == frozenset({
+        r"\frac", r"\dfrac", r"\tfrac",
+        r"\left", r"\right",
+        r"\cdot", r"\times", r"\div",
+        r"\lt", r"\gt", r"\leq", r"\geq", r"\le", r"\ge",
+        r"\neq", r"\ne",
+        r"\,", r"\;", r"\!", r"\ ",
+    })
+
+
+def test_every_declared_macro_parses_canonically():
+    macro_cases = {
+        r"\frac": (r"\frac{a}{b} = c", "(a / b) = c"),
+        r"\dfrac": (r"\dfrac{a}{b} = c", "(a / b) = c"),
+        r"\tfrac": (r"\tfrac{a}{b} = c", "(a / b) = c"),
+        r"\left": (r"\left(a+b) = c", "(a + b) = c"),
+        r"\right": (r"(a+b\right) = c", "(a + b) = c"),
+        r"\cdot": (r"a \cdot b = c", "(a * b) = c"),
+        r"\times": (r"a \times b = c", "(a * b) = c"),
+        r"\div": (r"a \div b = c", "(a / b) = c"),
+        r"\lt": (r"a \lt b", "a ≤ b"),
+        r"\gt": (r"a \gt b", "a ≥ b"),
+        r"\leq": (r"a \leq b", "a ≤ b"),
+        r"\geq": (r"a \geq b", "a ≥ b"),
+        r"\le": (r"a \le b", "a ≤ b"),
+        r"\ge": (r"a \ge b", "a ≥ b"),
+        r"\neq": (r"a \neq b", "a ≠ b"),
+        r"\ne": (r"a \ne b", "a ≠ b"),
+        r"\,": (r"a\,b = c", "(a * b) = c"),
+        r"\;": (r"a\;b = c", "(a * b) = c"),
+        r"\!": (r"a\!b = c", "(a * b) = c"),
+        r"\ ": (r"a\ b = c", "(a * b) = c"),
+    }
+    assert set(macro_cases) == set(SUPPORTED_MACROS)
+    for macro, (source, expected_lean) in macro_cases.items():
+        assert macro in source
+        node, _ = _assert_ok(source)
+        assert ast_to_lean(node) == expected_lean, (
+            f"macro {macro} produced {ast_to_lean(node)!r}"
+        )
+
+
+def test_unknown_and_longer_backslash_macros_fail_closed():
+    cases = [
+        (r"a \pm b = c", "unsupported LaTeX macro"),
+        (r"\sqrt{a} = b", "unsupported LaTeX macro"),
+        (r"a \cdotp b = c", "unsupported LaTeX macro"),
+        (r"\alpha = 1", "unsupported LaTeX macro"),
+        (r"a \lefoo b", "unsupported LaTeX macro"),
+        ("a = b \\", "trailing backslash"),
+    ]
+    for source, expected in cases:
+        _assert_fail_closed(source, expected)
+
+
+def test_implicit_multiplication_shapes():
+    node, free_vars = _assert_ok("2ab = c")
+    assert repr(node) == "Eq(BinOp(BinOp(Num(2), '*', Var('a')), '*', Var('b')), Var('c'))"
+    assert ast_to_lean(node) == "((2 * a) * b) = c"
+    assert free_vars == ["a", "b", "c"]
+
+    node, _ = _assert_ok("2(a+b) = c")
+    assert repr(node) == (
+        "Eq(BinOp(Num(2), '*', BinOp(Var('a'), '+', Var('b'))), Var('c'))"
+    )
+    assert ast_to_lean(node) == "(2 * (a + b)) = c"
+
+    node, _ = _assert_ok("(a+b)(c+d) = e")
+    assert repr(node) == (
+        "Eq(BinOp(BinOp(Var('a'), '+', Var('b')), '*', "
+        "BinOp(Var('c'), '+', Var('d'))), Var('e'))"
+    )
+    assert ast_to_lean(node) == "((a + b) * (c + d)) = e"
+
+    node, _ = _assert_ok("2abc = d")
+    assert ast_to_lean(node) == "(((2 * a) * b) * c) = d"
+
+    node, _ = _assert_ok("a(b+c) = d")
+    assert ast_to_lean(node) == "(a * (b + c)) = d"
+
+    node, _ = _assert_ok("(a+b)2 = c")
+    assert ast_to_lean(node) == "((a + b) * 2) = c"
+
+
+def test_identifier_forms_are_preserved_atomically():
+    node, free_vars = _assert_ok("Q10 = A_1")
+    assert repr(node) == "Eq(Var('Q10'), Var('A_1'))"
+    assert ast_to_lean(node) == "Q10 = A_1"
+    assert free_vars == ["A_1", "Q10"]
+
+    node, free_vars = _assert_ok("k_rate = Nat.succ")
+    assert repr(node) == "Eq(Var('k_rate'), Var('Nat.succ'))"
+    assert ast_to_lean(node) == "k_rate = Nat.succ"
+    assert free_vars == ["Nat.succ", "k_rate"]
+
+    node, free_vars = _assert_ok("q3 + A_1 = Z9")
+    assert ast_to_lean(node) == "(q3 + A_1) = Z9"
+    assert free_vars == ["A_1", "Z9", "q3"]
+
+
+def test_precedence_and_associativity():
+    node, _ = _assert_ok("a + b * c = d")
+    assert repr(node) == "Eq(BinOp(Var('a'), '+', BinOp(Var('b'), '*', Var('c'))), Var('d'))"
+    assert ast_to_lean(node) == "(a + (b * c)) = d"
+
+    node, _ = _assert_ok("a * b + c = d")
+    assert repr(node) == "Eq(BinOp(BinOp(Var('a'), '*', Var('b')), '+', Var('c')), Var('d'))"
+    assert ast_to_lean(node) == "((a * b) + c) = d"
+
+    node, _ = _assert_ok("a - b - c = d")
+    assert ast_to_lean(node) == "((a - b) - c) = d"
+    assert repr(node) == (
+        "Eq(BinOp(BinOp(Var('a'), '-', Var('b')), '-', Var('c')), Var('d'))"
+    )
+
+    node, _ = _assert_ok("a / b / c = d")
+    assert ast_to_lean(node) == "((a / b) / c) = d"
+    assert repr(node) == (
+        "Eq(BinOp(BinOp(Var('a'), '/', Var('b')), '/', Var('c')), Var('d'))"
+    )
+
+    node, _ = _assert_ok("a ^ b ^ c = d")
+    assert ast_to_lean(node) == "((a ^ b) ^ c) = d"
+
+    grouped, _ = _assert_ok("a + (b * c) = d")
+    raw, _ = _assert_ok("a + b * c = d")
+    assert repr(grouped) == repr(raw)
+
+    ungrouped, _ = _assert_ok("(a + b) * c = d")
+    assert ast_to_lean(ungrouped) == "((a + b) * c) = d"
+
+
+def test_unary_negation_and_precedence():
+    node, free_vars = _assert_ok("-a = b")
+    assert repr(node) == "Eq(Neg(Var('a')), Var('b'))"
+    assert ast_to_lean(node) == "(-a) = b"
+    assert free_vars == ["a", "b"]
+
+    node, _ = _assert_ok("-(a+b) = c")
+    assert repr(node) == "Eq(Neg(BinOp(Var('a'), '+', Var('b'))), Var('c'))"
+    assert ast_to_lean(node) == "(-(a + b)) = c"
+
+    node, _ = _assert_ok("-a * b = c")
+    assert repr(node) == "Eq(BinOp(Neg(Var('a')), '*', Var('b')), Var('c'))"
+    assert ast_to_lean(node) == "((-a) * b) = c"
+
+    node, _ = _assert_ok("a * -b = c")
+    assert repr(node) == "Eq(BinOp(Var('a'), '*', Neg(Var('b'))), Var('c'))"
+    assert ast_to_lean(node) == "(a * (-b)) = c"
+
+    node, _ = _assert_ok("a = -b")
+    assert repr(node) == "Eq(Var('a'), Neg(Var('b')))"
+    assert ast_to_lean(node) == "a = (-b)"
+
+
+def test_numeric_and_symbolic_denominators():
+    node, _ = _assert_ok("x / 2 = y")
+    assert repr(node) == "Eq(BinOp(Var('x'), '/', Num(2)), Var('y'))"
+    assert ast_to_lean(node) == "(x / 2) = y"
+    assert has_rational_structure(node) is False
+    assert extract_positivity_hypotheses(node) == []
+
+    node, free_vars = _assert_ok("x / (K + C) = 0")
+    assert repr(node) == (
+        "Eq(BinOp(Var('x'), '/', BinOp(Var('K'), '+', Var('C'))), Num(0))"
+    )
+    assert ast_to_lean(node) == "(x / (K + C)) = 0"
+    assert has_rational_structure(node) is True
+    assert extract_positivity_hypotheses(node) == ["(hC : 0 < C)", "(hK : 0 < K)"]
+    assert free_vars == ["C", "K", "x"]
+
+    node, _ = _assert_ok(r"\frac{a+b}{c+d} = e")
+    assert ast_to_lean(node) == "((a + b) / (c + d)) = e"
+    assert has_rational_structure(node) is True
+
+
+def test_ast_to_lean_matches_canonical_ast_for_statement_shapes():
+    reflexive, _ = _assert_ok("x = x")
+    assert repr(reflexive) == "Eq(Var('x'), Var('x'))"
+    assert ast_to_lean(reflexive) == "x = x"
+
+    inequality, _ = _assert_ok("a != b")
+    assert repr(inequality) == "Ne(Var('a'), Var('b'))"
+    assert ast_to_lean(inequality) == "a ≠ b"
+
+    field_stmt, _ = _assert_ok("(a + b) / c = d")
+    assert repr(field_stmt) == (
+        "Eq(BinOp(BinOp(Var('a'), '+', Var('b')), '/', Var('c')), Var('d'))"
+    )
+    assert ast_to_lean(field_stmt) == "((a + b) / c) = d"
+
+    polynomial, _ = _assert_ok("(a+b)^2 = a^2 + 2*a*b + b^2")
+    assert repr(polynomial) == (
+        "Eq(BinOp(BinOp(Var('a'), '+', Var('b')), '^', Num(2)), "
+        "BinOp(BinOp(BinOp(Var('a'), '^', Num(2)), '+', "
+        "BinOp(BinOp(Num(2), '*', Var('a')), '*', Var('b'))), '+', "
+        "BinOp(Var('b'), '^', Num(2))))"
+    )
+    assert ast_to_lean(polynomial) == (
+        "((a + b) ^ 2) = (((a ^ 2) + ((2 * a) * b)) + (b ^ 2))"
+    )
+
+    ordered_cases = [
+        ("a < b", "Lt", "a < b"),
+        ("a <= b", "Le", "a ≤ b"),
+        ("a > b", "Gt", "a > b"),
+        ("a >= b", "Ge", "a ≥ b"),
+    ]
+    for source, node_name, expected in ordered_cases:
+        node, free_vars = _assert_ok(source)
+        assert type(node).__name__ == node_name
+        assert ast_to_lean(node) == expected
+        assert free_vars == ["a", "b"]
+
+
+def test_ast_to_lean_uses_ast_nodes_and_rejects_unsupported_nodes():
+    manual = Eq(BinOp(Var("x"), "+", Num(2)), Var("y"))
+    assert ast_to_lean(manual) == "(x + 2) = y"
+
+    assert ast_to_lean(Ne(Var("a"), Num(1))) == "a ≠ 1"
+    assert ast_to_lean(Le(BinOp(Var("x"), "/", Var("y")), Num(0))) == "(x / y) ≤ 0"
+    assert ast_to_lean(Gt(Num(0), Neg(Var("x")))) == "0 > (-x)"
+    assert ast_to_lean(Ge(Var("x"), Num(2))) == "x ≥ 2"
+
+    assert ast_to_lean(ODE("A_1", BinOp(Var("k"), "*", Var("A_1")))) == (
+        "dA_1/dt = (k * A_1)"
+    )
+
+    # Same AST from different surface spellings produces the same Lean text.
+    latex_node, _ = _assert_ok(r"\frac{a}{b} = c")
+    slash_node, _ = _assert_ok("a / b = c")
+    assert repr(latex_node) == repr(slash_node)
+    assert ast_to_lean(latex_node) == ast_to_lean(slash_node) == "(a / b) = c"
+
+    unsupported_nodes = [
+        None,
+        Forall("x", Var("x")),
+        Exists("x", Var("x")),
+        Imp(Var("a"), Var("b")),
+        BinOp(Var("a"), "%", Var("b")),
+        ODE("A-B", Var("x")),
+        ASTNode(),
+    ]
+    for node in unsupported_nodes:
+        assert ast_to_lean(node) is None
+
+
+def test_strict_parser_accepts_complete_ode_and_rejects_malformed_ode():
+    node, free_vars = _assert_ok("dA_1/dt = -k * A_1")
+    assert isinstance(node, ODE)
+    assert node.var == "A_1"
+    assert repr(node.rhs) == "BinOp(Neg(Var('k')), '*', Var('A_1'))"
+    assert ast_to_lean(node) == "dA_1/dt = ((-k) * A_1)"
+    assert free_vars == ["A_1", "k"]
+
+    _assert_fail_closed("dA_1/dt =", "malformed ODE")
+
+
+def test_strict_parser_fails_closed_on_malformed_and_unbalanced_input():
+    cases = [
+        ("", "empty input"),
+        ("   ", "empty input"),
+        ("(a+b = 1", "unbalanced delimiter"),
+        ("a = (b + c", "unbalanced delimiter"),
+        ("a = b)", "unbalanced delimiter"),
+        (r"\frac{a}{b = c", "unbalanced delimiter"),
+        ("a^{2 = b", "unbalanced delimiter"),
+        ("a + = b", "malformed"),
+        ("a / = b", "malformed"),
+        ("a =", "missing right-hand side"),
+        ("= b", "missing left-hand side"),
+        ("a = b = c", "multiple relation"),
+        ("a + b", "bare expression"),
+        ("2ab", "bare expression"),
+        ("a % b = c", "malformed"),
+        (r"\frac a b = c", "malformed LaTeX macro usage"),
+    ]
+    for source, expected in cases:
+        _assert_fail_closed(source, expected)
+
+
+def test_existing_public_parser_helpers_remain_compatible():
+    node, free_vars = parse_equation("x + y = z")
+    assert repr(node) == "Eq(BinOp(Var('x'), '+', Var('y')), Var('z'))"
+    assert free_vars == ["x", "y", "z"]
+
+    ode, ode_vars = parse_ode("dA_1/dt = -k * A_1")
+    assert isinstance(ode, ODE)
+    assert ast_to_lean(ode) == "dA_1/dt = ((-k) * A_1)"
+    assert ode_vars == ["A_1", "k"]
