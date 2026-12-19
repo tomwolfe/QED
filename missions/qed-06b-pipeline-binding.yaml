@@ -49,7 +49,7 @@ mission:
 constraints:
   - "Only modify files inside QED/; no git commits."
   - "Do not weaken assertions, axiom allowlist, or fail-closed checks."
-  - "Do not broaden QED grammar/macro support; fix only \lt/\gt mapping."
+  - "Do not broaden QED grammar/macro support; fix only the lt/gt macro mapping."
   - "Keep existing APIs compatible where semantically correct."
 
 git_state_guard: true
