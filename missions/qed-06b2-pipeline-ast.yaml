@@ -1,0 +1,84 @@
+# Phase 3 mission B2: AST-only Lean statement generation + pre-success
+# canonical statement comparison. Bounded to agentic_pipeline.py and test
+# expectation updates; binding metadata/axiom-report binding follow in B3.
+mission:
+  name: qed-06b2-pipeline-ast
+  goal: |
+    Use tools now; do not reply with only a plan. Edit files in QED/ directly.
+    Do not create git commits. Do not run agentic_pipeline.py CLI directly
+    (run pytest or use temp trace/artifact paths) so tracked output.lean is
+    not changed.
+
+    In agentic_pipeline.py:
+    1. Make parsed AST the sole source for statement generation and input
+       validation. Use parser.parse_statement_strict in validate_input and
+       execute_tactic_loop: on error return success=False with that precise
+       error; use its AST and free_vars (unsupported/bare/malformed/unknown
+       macro input fails closed).
+    2. generate_lean_code must derive the theorem statement from the parsed
+       AST using parser.ast_to_lean(node), not by calling
+       to_lean_expression(expression) text interpolation. Preserve existing
+       type inference, variable binder, denominator/positivity hypothesis,
+       closed-statement ascription, and ODE behavior using the AST. Keep
+       to_lean_expression as a compatibility wrapper implemented via
+       parse_statement_strict/parse_equation + ast_to_lean; unsupported input
+       fails closed. Update existing tests in test_pipeline.py that pinned
+       old text-rendering double-parenthesis spellings to the canonical AST
+       output without weakening their semantic assertions (keep all 370+
+       existing behavior tests passing).
+    3. Before accepting proof success in execute_tactic_loop (both static and
+       adapter repair paths), extract the theorem statement text from
+       lean_code and canonically compare it to parser.ast_to_lean of the input
+       AST; any mismatch or inability to extract must fail that attempt /
+       return success=False with precise reason (never green).
+    4. Run full test_axiom_audit.py, test_semantic_closure.py, test_pipeline.py
+       and keep all green. Do not touch downstream export files.
+
+constraints:
+  - "Only modify files inside QED/; no git commits; do not modify output.lean."
+  - "Do not weaken any test assertion, axiom allowlist, or fail-closed check."
+  - "Do not broaden grammar/macro support."
+
+git_state_guard: true
+sandbox_mode: enforce
+require_change: true
+verification:
+  clean_room: true
+  commands:
+    - "python3 -m pytest test_axiom_audit.py -q -p no:cacheprovider"
+    - "python3 -m pytest test_semantic_closure.py -q -p no:cacheprovider"
+    - "python3 -m pytest test_pipeline.py -q -p no:cacheprovider"
+    - "python3 -c \"import inspect, agentic_pipeline as a; s=inspect.getsource(a.LeanAgenticPipeline.generate_lean_code); assert 'to_lean_expression(expression)' not in s or 'ast_to_lean' in s; print('AST GENERATION OK')\""
+  probes:
+    - command: "python3 -m pytest test_pipeline.py -q -p no:cacheprovider"
+      contains: "passed"
+  timeout_seconds: 1200
+  auto_probes:
+    enabled: false
+review:
+  enabled: true
+  required: true
+  adapter: command
+  retry_on_rejection: false
+recovery:
+  max_attempts: 1
+budget:
+  max_wall_seconds: 2400
+  max_sends: 8
+adapter: opencode
+required_model: opencode-go/deepseek-v4.1-flash
+adapters:
+  opencode:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: "1500"
+    timeout_seconds: 1800
+  command:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: "1500"
+    timeout_seconds: 1800
+allowed_paths: ["**"]
+forbidden_paths: [".git/**", ".tether/**"]
