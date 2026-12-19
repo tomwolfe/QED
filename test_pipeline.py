@@ -2613,12 +2613,12 @@ def test_multi_character_operators_still_reach_the_relation() -> None:
 # --- 10. the remaining common macro spellings ---
 
 def test_additional_relation_macros_expand() -> None:
-    assert tokenize('a \\lt b') == ['a', '<=', 'b']
-    assert tokenize('a \\gt b') == ['a', '>=', 'b']
+    assert tokenize('a \\lt b') == ['a', '<', 'b']
+    assert tokenize('a \\gt b') == ['a', '>', 'b']
     eq, _ = parse_equation('a \\lt b')
-    assert eq is not None and isinstance(eq, Le)
+    assert eq is not None and isinstance(eq, Lt)
     eq, _ = parse_equation('a \\gt b')
-    assert eq is not None and isinstance(eq, Ge)
+    assert eq is not None and isinstance(eq, Gt)
 
 
 def test_display_and_text_fractions_expand() -> None:
