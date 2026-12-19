@@ -1,0 +1,50 @@
+mission:
+  name: qed-11-core-scope-parser-test
+  goal: |
+    Run ONLY this copy command with a shell tool, then reply "DONE" and stop
+    immediately. Tether runs verification automatically after you finish. Do
+    not run other commands or create git commits.
+      cp /private/var/folders/02/4rz8kd3n3m76nh_6gnwyhq340000gn/T/opencode/isolated/qed-11/CORE_SCOPE.json CORE_SCOPE.json
+    Do not modify any other file.
+constraints:
+  - "Only CORE_SCOPE.json is the source deliverable."
+git_state_guard: true
+sandbox_mode: enforce
+require_change: true
+verification:
+  clean_room: true
+  commands:
+    - "python3 -c \"import json; d=json.load(open('CORE_SCOPE.json')); assert 'test_parser_mutation.py' in d['core_tests']; print('SCOPE OK')\""
+  probes:
+    - command: "python3 -c \"import json; print(json.load(open('CORE_SCOPE.json'))['required_model'])\""
+      contains: "opencode-go/deepseek-v4.1-flash"
+  timeout_seconds: 300
+  auto_probes:
+    enabled: false
+review:
+  enabled: true
+  required: true
+  adapter: command
+  retry_on_rejection: false
+recovery:
+  max_attempts: 1
+budget:
+  max_wall_seconds: 900
+  max_sends: 4
+adapter: opencode
+required_model: opencode-go/deepseek-v4.1-flash
+adapters:
+  opencode:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: "300"
+    timeout_seconds: 420
+  command:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: "300"
+    timeout_seconds: 420
+allowed_paths: ["**"]
+forbidden_paths: [".git/**", ".tether/**"]
