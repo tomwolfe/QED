@@ -1,0 +1,61 @@
+# Phase 3 mission D2: capture reconciled docs and core scope (allows tests).
+mission:
+  name: qed-06d2-docs-scope-capture
+  goal: |
+    Use tools now; reply briefly. Copy these five existing files byte-for-byte
+    into QED/:
+      cp /private/var/folders/02/4rz8kd3n3m76nh_6gnwyhq340000gn/T/opencode/qed-docs-temp/README.md README.md
+      cp /private/var/folders/02/4rz8kd3n3m76nh_6gnwyhq340000gn/T/opencode/qed-docs-temp/IMPLEMENTATION_SUMMARY.md IMPLEMENTATION_SUMMARY.md
+      cp /private/var/folders/02/4rz8kd3n3m76nh_6gnwyhq340000gn/T/opencode/qed-docs-temp/IMPLEMENTATION_PLAN.md IMPLEMENTATION_PLAN.md
+      cp /private/var/folders/02/4rz8kd3n3m76nh_6gnwyhq340000gn/T/opencode/qed-docs-temp/test_semantic_closure.py test_semantic_closure.py
+      cp /private/var/folders/02/4rz8kd3n3m76nh_6gnwyhq340000gn/T/opencode/qed-docs-temp/CORE_SCOPE.json CORE_SCOPE.json
+    You may run the declared verification pytest commands (not the CLI); do
+    not modify output.lean or any other file. No git commits.
+
+constraints:
+  - "Only write those five files inside QED/; no git commits."
+  - "Do not modify output.lean; keep all tests and fail-closed checks intact."
+
+git_state_guard: true
+sandbox_mode: enforce
+require_change: true
+verification:
+  clean_room: true
+  commands:
+    - "python3 -m pytest test_semantic_closure.py -q -p no:cacheprovider"
+    - "python3 -m pytest test_semantic_binding.py -q -p no:cacheprovider"
+    - "python3 -m pytest test_axiom_audit.py -q -p no:cacheprovider"
+    - "python3 -c \"import json; d=json.load(open('CORE_SCOPE.json')); assert 'parser.py' in d['core_modules'] and d['quarantined_downstream_exports']; print('CORE SCOPE OK')\""
+  probes:
+    - command: "python3 -m pytest test_semantic_closure.py -q -p no:cacheprovider"
+      contains: "passed"
+  timeout_seconds: 900
+  auto_probes:
+    enabled: false
+review:
+  enabled: true
+  required: true
+  adapter: command
+  retry_on_rejection: false
+recovery:
+  max_attempts: 1
+budget:
+  max_wall_seconds: 1800
+  max_sends: 6
+adapter: opencode
+required_model: opencode-go/deepseek-v4.1-flash
+adapters:
+  opencode:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: "600"
+    timeout_seconds: 900
+  command:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: "600"
+    timeout_seconds: 900
+allowed_paths: ["**"]
+forbidden_paths: [".git/**", ".tether/**"]
