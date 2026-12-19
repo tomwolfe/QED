@@ -355,3 +355,25 @@ def test_parser_remaining_mutation_branch_coverage():
     assert P.is_matrix_entry_equality(P.Var("x")) is False
     assert P.is_discrete_step_conservation(P.Var("x")) is False
     assert P.statement_kind("x + 1") == "other"
+
+
+def test_parser_deep_edge_branches(monkeypatch):
+    import subprocess, sys
+    # _strict_parse_expression_text empty-after-macro-expansion branch
+    assert P._strict_parse_expression_text(r"\left") == (None, "empty expression")
+    # ODE unsupported printer fails closed (forced via monkeypatch)
+    real_ast_to_lean = P.ast_to_lean
+    monkeypatch.setattr(P, "ast_to_lean", lambda node: None if isinstance(node, P.ODE) else real_ast_to_lean(node))
+    node, fv, err = P.parse_statement_strict("dA/dt = k")
+    assert node is None and fv == [] and "unsupported ODE" in err
+    monkeypatch.setattr(P, "ast_to_lean", real_ast_to_lean)
+    # _walk handles a malformed None child without crashing
+    assert P.has_flow_gradient_structure(P.BinOp(None, "+", P.Num(1))) is False
+    # discrete-step branch when ast_to_latex lacks '='
+    monkeypatch.setattr(P, "ast_to_latex", lambda node: "x")
+    assert P.is_discrete_step_conservation(P.Eq(P.Var("x"), P.Var("y"))) is False
+    monkeypatch.undo()
+    # __main__ guard still prints examples when run as a script
+    proc = subprocess.run([sys.executable, "parser.py"], capture_output=True, text=True, timeout=30)
+    assert proc.returncode == 0
+    assert "Input:" in proc.stdout
