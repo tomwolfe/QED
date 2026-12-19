@@ -35,6 +35,23 @@ class Var(ASTNode):
     def __repr__(self) -> str:
         return "Var('" + self.name + "')"
 
+class QualifiedApp(ASTNode):
+    """Application of a dotted qualified identifier to one argument.
+
+    The MVP input language normally reads juxtaposition as multiplication,
+    but a dotted qualified name followed by an operand is Lean's function
+    application spelling (``Nat.succ 0``).  It is represented explicitly so
+    the AST printer can emit ``Nat.succ 0`` while an explicit
+    ``Nat.succ * 0`` remains a ``BinOp`` product.
+    """
+
+    def __init__(self, func: str, arg: ASTNode) -> None:
+        self.func = func
+        self.arg = arg
+
+    def __repr__(self) -> str:
+        return "QualifiedApp('" + self.func + "', " + str(self.arg) + ')'
+
 class Neg(ASTNode):
     """Unary negation node"""
 
@@ -359,7 +376,7 @@ def normalize_implicit_multiplication_expression(expr: str) -> str:
     'a(b+c)'             'a * (b+c)'              a * (b + c)
     'k_rate'             'k_rate'                 k_rate
     'A_1ab'              'A_1ab'                  A_1ab
-    'Nat.succ 0'         'Nat.succ 0'             Nat.succ * 0
+    'Nat.succ 0'         'Nat.succ 0'             Nat.succ 0 (application)
     '\\frac{a}{b}'       '((a) / (b))'            a / b
     'a^{2}'              'a^(2)'                  a ^ 2
     'x_{1}'              'x_1'                    x_1
@@ -511,7 +528,9 @@ def normalize_implicit_multiplication(tokens: List[str]) -> List[str]:
                 if _is_identifier_token(next_token) or next_token == '(':
                     should_multiply = True
             elif _is_identifier_token(token):
-                if _is_identifier_token(next_token) or next_token.isdigit() or next_token == '(':
+                if ('.' not in token
+                        and (next_token == '(' or _is_identifier_token(next_token)
+                             or next_token.isdigit())):
                     should_multiply = True
             if should_multiply:
                 normalized.append('*')
@@ -590,8 +609,15 @@ def parse_primary(tokens: List[str], pos: int=0) -> Tuple[Optional[ASTNode], int
         value = int(token)
         return (Num(value), pos + 1)
     elif _is_identifier_token(token):
-        var_name = token
-        return (Var(var_name), pos + 1)
+        if '.' in token and pos + 1 < len(tokens):
+            next_token = tokens[pos + 1]
+            if (next_token == '(' or _is_identifier_token(next_token)
+                    or next_token.isdigit()):
+                arg, next_pos = parse_primary(tokens, pos + 1)
+                if arg is None:
+                    return (None, next_pos)
+                return (QualifiedApp(token, arg), next_pos)
+        return (Var(token), pos + 1)
     elif token == '-':
         if pos + 1 < len(tokens):
             next_token = tokens[pos + 1]
@@ -710,6 +736,16 @@ def ast_to_lean(node: Optional[ASTNode]) -> Optional[str]:
         if not isinstance(node.name, str) or not node.name:
             return None
         return node.name
+    if isinstance(node, QualifiedApp):
+        if (not isinstance(node.func, str)
+                or not re.fullmatch(r'[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+', node.func)):
+            return None
+        arg = ast_to_lean(node.arg)
+        if arg is None:
+            return None
+        if isinstance(node.arg, QualifiedApp):
+            arg = '(' + arg + ')'
+        return node.func + ' ' + arg
     if isinstance(node, Neg):
         inner = ast_to_lean(node.expr)
         if inner is None:
@@ -900,6 +936,9 @@ def extract_free_variables(node: Optional[ASTNode]) -> List[str]:
     def _extract(n: Optional[ASTNode]) -> None:
         if isinstance(n, Var):
             vars_set.add(n.name)
+        elif isinstance(n, QualifiedApp):
+            vars_set.add(n.func)
+            _extract(n.arg)
         elif isinstance(n, BinOp):
             _extract(n.left)
             _extract(n.right)
@@ -936,6 +975,8 @@ def contains_op(node: Optional[ASTNode], op: str) -> bool:
         return contains_op(node.left, op) or contains_op(node.right, op)
     if isinstance(node, Neg):
         return contains_op(node.expr, op)
+    if isinstance(node, QualifiedApp):
+        return contains_op(node.arg, op)
     if isinstance(node, (Eq, Ne, Lt, Le, Gt, Ge)):
         return contains_op(node.left, op) or contains_op(node.right, op)
     return False
@@ -954,6 +995,8 @@ def has_numeric_ops(node: Optional[ASTNode]) -> bool:
         return has_numeric_ops(node.left) or has_numeric_ops(node.right)
     if isinstance(node, Neg):
         return has_numeric_ops(node.expr)
+    if isinstance(node, QualifiedApp):
+        return has_numeric_ops(node.arg)
     if isinstance(node, (Eq, Ne, Lt, Le, Gt, Ge)):
         return has_numeric_ops(node.left) or has_numeric_ops(node.right)
     return False
@@ -968,6 +1011,8 @@ def has_polynomial_structure(node: Optional[ASTNode]) -> bool:
         return has_polynomial_structure(node.left) or has_polynomial_structure(node.right)
     if isinstance(node, Neg):
         return has_polynomial_structure(node.expr)
+    if isinstance(node, QualifiedApp):
+        return has_polynomial_structure(node.arg)
     if isinstance(node, (Eq, Ne, Lt, Le, Gt, Ge)):
         return has_polynomial_structure(node.left) or has_polynomial_structure(node.right)
     return False
@@ -985,6 +1030,8 @@ def has_numeric_literal(node: Optional[ASTNode]) -> bool:
         return True
     if isinstance(node, Neg):
         return has_numeric_literal(node.expr)
+    if isinstance(node, QualifiedApp):
+        return has_numeric_literal(node.arg)
     if isinstance(node, BinOp):
         return has_numeric_literal(node.left) or has_numeric_literal(node.right)
     if isinstance(node, (Eq, Ne, Lt, Le, Gt, Ge)):
@@ -1053,6 +1100,8 @@ def is_derivative(node: Optional[ASTNode]) -> bool:
         return is_derivative(node.left) or is_derivative(node.right)
     if isinstance(node, Neg):
         return is_derivative(node.expr)
+    if isinstance(node, QualifiedApp):
+        return is_derivative(node.arg)
     if isinstance(node, (Eq, Ne, Lt, Le, Gt, Ge)):
         return is_derivative(node.left) or is_derivative(node.right)
     return False
@@ -1075,6 +1124,8 @@ def find_division_variables(node: Optional[ASTNode]) -> set[str]:
         result |= find_division_variables(node.right)
     elif isinstance(node, Neg):
         result |= find_division_variables(node.expr)
+    elif isinstance(node, QualifiedApp):
+        result |= find_division_variables(node.arg)
     elif isinstance(node, (Eq, Ne, Lt, Le, Gt, Ge)):
         result |= find_division_variables(node.left)
         result |= find_division_variables(node.right)
@@ -1091,6 +1142,9 @@ def _collect_vars(node: Optional[ASTNode], result: set[str]) -> None:
         _collect_vars(node.right, result)
     elif isinstance(node, Neg):
         _collect_vars(node.expr, result)
+    elif isinstance(node, QualifiedApp):
+        result.add(node.func)
+        _collect_vars(node.arg, result)
     elif isinstance(node, (Eq, Ne, Lt, Le, Gt, Ge)):
         _collect_vars(node.left, result)
         _collect_vars(node.right, result)
@@ -1128,6 +1182,8 @@ def has_rational_structure(node: Optional[ASTNode]) -> bool:
         return has_rational_structure(node.left) or has_rational_structure(node.right)
     if isinstance(node, Neg):
         return has_rational_structure(node.expr)
+    if isinstance(node, QualifiedApp):
+        return has_rational_structure(node.arg)
     if isinstance(node, (Eq, Ne, Lt, Le, Gt, Ge)):
         return has_rational_structure(node.left) or has_rational_structure(node.right)
     return False
@@ -1178,6 +1234,8 @@ def has_flow_gradient_structure(node: Optional[ASTNode]) -> bool:
             return _walk(n.left) or _walk(n.right)
         if isinstance(n, Neg):
             return _walk(n.expr)
+        if isinstance(n, QualifiedApp):
+            return _walk(n.arg)
         if isinstance(n, (Eq, Ne, Lt, Le, Gt, Ge)):
             return _walk(n.left) or _walk(n.right)
         return False
@@ -1341,6 +1399,8 @@ def ast_to_latex(node: Optional[ASTNode]) -> str:
         return str(node.value)
     if isinstance(node, Var):
         return node.name
+    if isinstance(node, QualifiedApp):
+        return f'{node.func} {ast_to_latex(node.arg)}'
     if isinstance(node, Neg):
         inner = ast_to_latex(node.expr)
         return f'-{inner}'
@@ -1381,6 +1441,8 @@ def canonical_form(node: Optional[ASTNode]) -> str:
         return str(node.value)
     if isinstance(node, Var):
         return node.name
+    if isinstance(node, QualifiedApp):
+        return '(' + node.func + ' ' + canonical_form(node.arg) + ')'
     if isinstance(node, Neg):
         return '(-' + canonical_form(node.expr) + ')'
     if isinstance(node, BinOp):

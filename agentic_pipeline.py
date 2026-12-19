@@ -16,6 +16,8 @@ from pathlib import Path
 from typing import List, Optional, Sequence, Tuple, Dict, Any
 from parser import (
     parse_equation,
+    parse_statement_strict,
+    ast_to_lean,
     parse_expression,
     tokenize,
     normalize_implicit_multiplication,
@@ -46,6 +48,7 @@ from parser import (
     Le,
     Gt,
     Ge,
+    ODE,
     Neg,
     Num,
 )
@@ -342,16 +345,25 @@ def _lean_adjacency(match: 're.Match[str]') -> str:
 
 
 def to_lean_expression(expression: str) -> str:
-    """Render *expression* as a Lean term.
+    """Render *expression* as the canonical Lean statement from its AST.
 
-    The result is the statement the USER wrote, in Lean's vocabulary: the
-    same structure the parser read, with the implicit products made
-    explicit and the LaTeX-like macros expanded.
+    This is a compatibility wrapper around the strict parser and the
+    canonical AST printer.  Unsupported, bare, malformed, or unknown-macro
+    input fails closed with a ``ValueError`` instead of being interpolated
+    as text.
     """
-    text = normalize_implicit_multiplication_expression(expression)
-    text = _LEAN_ADJACENCY_RE.sub(_lean_adjacency, text)
-    # Lean has no `!=` operator; `≠` is how it spells "not equal".
-    return text.replace('!=', '≠')
+    node, _free_vars, parse_error = parse_statement_strict(expression)
+    if parse_error is not None or node is None:
+        raise ValueError(
+            parse_error or f"unsupported statement: {expression!r}"
+        )
+    rendered = ast_to_lean(node)
+    if rendered is None:
+        raise ValueError(
+            f"unsupported statement: cannot render canonical Lean for "
+            f"{expression!r}"
+        )
+    return rendered
 
 
 # ---------------------------------------------------------------------------
@@ -770,26 +782,14 @@ class LeanAgenticPipeline:
     
     def validate_input(self, latex_input: str) -> Tuple[bool, str]:
         """
-        Validate mathematical input.
-        
+        Validate mathematical input with the strict single-statement parser.
+
         Returns:
             (is_valid, error_message)
         """
-        if not latex_input or not latex_input.strip():
-            return False, "Empty input"
-        
-        # Basic validation - reject obviously non-mathematical input
-        if re.match(r'^[a-zA-Z\s]+$', latex_input.strip()) and not re.search(r'[=<>!]', latex_input):
-            return False, "Non-mathematical input"
-        
-        # Try to parse
-        try:
-            eq, free_vars = parse_equation(latex_input)
-            if eq is None and not free_vars:
-                return False, "Could not parse mathematical expression"
-        except Exception as e:
-            return False, f"Parse error: {str(e)}"
-        
+        node, _free_vars, parse_error = parse_statement_strict(latex_input)
+        if parse_error is not None or node is None:
+            return False, "parse error: " + (parse_error or "invalid input: expected a mathematical statement")
         return True, ""
     
     def _parse_statement(self, expression: str) -> Optional[ASTNode]:
@@ -1473,14 +1473,21 @@ class LeanAgenticPipeline:
         Returns:
             Lean 4 code string
         """
+        # The theorem statement is derived from the parsed AST -- never by
+        # text interpolation of the input.  Unsupported input fails closed.
+        node, parsed_free_vars, parse_error = parse_statement_strict(expression)
+        if parse_error is not None or node is None:
+            raise ValueError(
+                parse_error or f"unsupported statement: {expression!r}"
+            )
+        lean_expression = ast_to_lean(node)
+        if lean_expression is None:
+            raise ValueError(
+                f"unsupported statement: cannot render canonical Lean for "
+                f"{expression!r}"
+            )
         if free_vars is None:
-            free_vars = []
-
-        # The term Lean receives is the term the USER wrote: the input
-        # language carries implicit products and LaTeX-like macros that Lean
-        # does not understand, so the text is rendered before it is
-        # interpolated into the theorem.
-        lean_expression = to_lean_expression(expression)
+            free_vars = parsed_free_vars
 
         # Determine type
         var_type = self._get_var_type(free_vars, expression)
@@ -1506,7 +1513,7 @@ class LeanAgenticPipeline:
             # emit universal quantification with positivity hypotheses for
             # variables that appear in division denominators AND numerators
             # (positivity requires all variables in a ratio to be positive).
-            eq_node, _ = parse_equation(expression)
+            eq_node = node.rhs if isinstance(node, ODE) else node
             div_vars = find_division_variables(eq_node) if eq_node else set()
             # Also collect numerator variables from division nodes for
             # positivity (E / F > 0 needs both E > 0 and F > 0).
@@ -1579,7 +1586,14 @@ class LeanAgenticPipeline:
                 # at ℕ and false at ℤ).  Ascribing BOTH sides of the relation
                 # pins the whole statement at the type that was inferred.
                 ascribed = None
-                if var_type in ('Int', 'Rat') and self._type_requirements(expression):
+                requirements: set[str] = set()
+                if isinstance(node, ODE):
+                    requirements.add('ODE')
+                self._collect_type_requirements(
+                    node.rhs if isinstance(node, ODE) else node,
+                    requirements,
+                )
+                if var_type in ('Int', 'Rat') and requirements:
                     ascribed = _ascribe_sides(lean_expression, var_type)
                 if ascribed is None:
                     theorem = f"theorem qed_goal : {lean_expression} := by\n"

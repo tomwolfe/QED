@@ -2318,13 +2318,13 @@ def test_wellformed_nested_parens_still_parse() -> None:
 # --- 5. dotted / underscored operands keep the token that follows them ---
 
 def test_dotted_identifier_does_not_swallow_its_argument() -> None:
-    """'Nat.succ 0' silently dropped the 0, yielding the statement 'Nat.succ = 1'."""
-    from parser import normalize_implicit_multiplication as nim
-    assert nim(tokenize('Nat.succ 0')) == ['Nat.succ', '*', '0']
-    eq, free_vars = parse_equation('Nat.succ 0 = 1')
-    assert eq is not None
-    assert canonical_form(eq) == '((Nat.succ * 0)=1)'
-    assert free_vars == ['Nat.succ']
+    """'Nat.succ 0' is a qualified application, never a dropped argument."""
+    from parser import normalize_implicit_multiplication as nim, ast_to_lean, parse_statement_strict
+    assert nim(tokenize('Nat.succ 0')) == ['Nat.succ', '0']
+    node, _free_vars, err = parse_statement_strict('Nat.succ 0 = 1')
+    assert err is None
+    assert ast_to_lean(node) == 'Nat.succ 0 = 1'
+    assert ast_to_lean(parse_statement_strict('Nat.succ * 0 = 1')[0]) == '(Nat.succ * 0) = 1'
 
 
 def test_underscored_identifier_adjacency_is_explicit_multiplication() -> None:
@@ -2968,7 +2968,7 @@ def test_execute_with_initial_code_delegates_to_the_tactic_loop() -> None:
         "theorem qed_goal : 2 + 2 = 4 := by\n  norm_num\n"
     )
     assert res["success"] is True
-    assert res["lean_code"].startswith("theorem qed_goal : 2 + 2 = 4")
+    assert res["lean_code"].startswith("theorem qed_goal : (2 + 2) = 4")
 
 
 def test_execute_with_initial_code_fails_closed_without_a_by_block() -> None:
@@ -3015,9 +3015,9 @@ def test_generate_lean_code_annotates_negative_int_literals(monkeypatch) -> None
     # literals, not on the whole statement.
     p = _typed_pipeline(monkeypatch, "Int")
     code = p.generate_lean_code("-5 = -5", [])
-    assert "(-5 : Int)" in code
+    assert "((-5) : Int)" in code
     assert code.startswith("theorem qed_goal : ")
-    assert "= (-5 : Int) := by" in code
+    assert "= ((-5) : Int) := by" in code
 
 
 def test_generate_lean_code_leaves_non_negative_ints_unannotated(monkeypatch) -> None:
@@ -3033,7 +3033,7 @@ def test_generate_lean_code_handles_rat_division(monkeypatch) -> None:
     p = _typed_pipeline(monkeypatch, "Rat")
     code = p.generate_lean_code("3/4 = 3/4", [])
     assert code.startswith("theorem qed_goal : ")
-    assert "3/4" in code
+    assert "(3 / 4)" in code
 
 
 # ---------------------------------------------------------------------------
@@ -3443,7 +3443,7 @@ def test_generate_lean_code_does_not_corrupt_binary_subtraction() -> None:
     p = LeanAgenticPipeline(use_mathlib=True)
     code = p.generate_lean_code("2-1 = 1", [])
     assert "2(-1" not in code
-    assert "2-1" in code
+    assert "(2 - 1)" in code
     assert ": Int" in code
 
 
@@ -3454,7 +3454,7 @@ def test_generate_lean_code_closed_statement_is_ascribed_at_the_inferred_type() 
     from agentic_pipeline import LeanAgenticPipeline
     p = LeanAgenticPipeline(use_mathlib=True)
     code = p.generate_lean_code("1 - 2 = 0", [])
-    assert "(1 - 2 : Int)" in code
+    assert "((1 - 2) : Int)" in code
     assert "(0 : Int)" in code
 
 
@@ -3466,7 +3466,7 @@ def test_generate_lean_code_natural_statement_is_not_ascribed() -> None:
     code = p.generate_lean_code("2 + 2 = 4", [])
     assert ": Int" not in code
     assert ": Rat" not in code
-    assert "2 + 2 = 4" in code
+    assert "(2 + 2) = 4" in code
 
 
 def test_closed_subtraction_is_not_verified_by_nat_truncation() -> None:
@@ -3515,7 +3515,7 @@ def test_closed_real_statement_is_ascribed_at_real() -> None:
     from agentic_pipeline import LeanAgenticPipeline
     p = LeanAgenticPipeline(use_mathlib=True)
     code = p.generate_lean_code("2 * (1 / 2) < 1", [])
-    assert "(2 * (1 / 2) : ℝ)" in code
+    assert "((2 * (1 / 2)) : ℝ)" in code
     assert "(1 : ℝ)" in code
 
 
@@ -3539,7 +3539,7 @@ def test_the_ascription_keeps_the_relation_it_was_given() -> None:
     a `!=` has to come back as a `!=` (Lean spells it `≠`)."""
     from agentic_pipeline import LeanAgenticPipeline
     p = LeanAgenticPipeline(use_mathlib=True)
-    assert "(1 - 2 : Int) ≠ (0 : Int)" in p.generate_lean_code(
+    assert "((1 - 2) : Int) ≠ (0 : Int)" in p.generate_lean_code(
         "1 - 2 != 0", [])
 
 
@@ -4124,18 +4124,18 @@ def test_the_lean_rendering_makes_implicit_products_explicit() -> None:
     """``2ab`` is a product in the input language and a product in Lean --
     but Lean needs the ``*``."""
     from agentic_pipeline import to_lean_expression
-    assert to_lean_expression("2ab = 2 * a * b") == "2 * a * b = 2 * a * b"
-    assert to_lean_expression("ab = a * b") == "a * b = a * b"
-    assert to_lean_expression("2a = 2 * a") == "2 * a = 2 * a"
+    assert to_lean_expression("2ab = 2 * a * b") == "((2 * a) * b) = ((2 * a) * b)"
+    assert to_lean_expression("ab = a * b") == "(a * b) = (a * b)"
+    assert to_lean_expression("2a = 2 * a") == "(2 * a) = (2 * a)"
 
 
 def test_the_lean_rendering_expands_the_latex_macros() -> None:
     """The macros are part of the input language; Lean knows none of them."""
     from agentic_pipeline import to_lean_expression
-    assert to_lean_expression(r"\frac{a}{b} = c") == "((a) / (b)) = c"
-    assert to_lean_expression(r"a \cdot b = c") == "a * b = c"
-    assert to_lean_expression(r"a \le b") == "a <= b"
-    assert to_lean_expression(r"a^{2} = b") == "a^(2) = b"
+    assert to_lean_expression(r"\frac{a}{b} = c") == "(a / b) = c"
+    assert to_lean_expression(r"a \cdot b = c") == "(a * b) = c"
+    assert to_lean_expression(r"a \le b") == "a ≤ b"
+    assert to_lean_expression(r"a^{2} = b") == "(a ^ 2) = b"
     assert to_lean_expression(r"x_{1} = 4") == "x_1 = 4"
 
 
@@ -4150,7 +4150,7 @@ def test_the_lean_rendering_keeps_a_qualified_application_an_application() -> No
     """
     from agentic_pipeline import to_lean_expression
     assert to_lean_expression("Nat.succ 0 = 1") == "Nat.succ 0 = 1"
-    assert to_lean_expression("Nat.succ * 0 = 1") == "Nat.succ * 0 = 1"
+    assert to_lean_expression("Nat.succ * 0 = 1") == "(Nat.succ * 0) = 1"
 
 
 def test_the_lean_rendering_spells_not_equal_the_way_lean_does() -> None:
@@ -4162,16 +4162,21 @@ def test_the_lean_rendering_spells_not_equal_the_way_lean_does() -> None:
 def test_the_lean_rendering_leaves_a_plain_statement_alone() -> None:
     """A statement that is already Lean must reach Lean unchanged."""
     from agentic_pipeline import to_lean_expression
-    for expression in (
-        "0 = 0",
-        "x + 0 = x",
-        "-1 + 1 = 0",
-        "3 * (5 - 4 / 2) = 3 * 5 - 3 * 4 / 2",
-        "-6 + 9 + -13 + 4 + 6 + 0 = 0",
-        "Q * (C_p - C_tissue / Kp) = Q * C_p - Q * C_tissue / Kp",
-        "dA_liver/dt = Q * (C_p - C_liver / Kp)",
-    ):
-        assert to_lean_expression(expression) == expression, expression
+    expected = {
+        "0 = 0": "0 = 0",
+        "x + 0 = x": "(x + 0) = x",
+        "-1 + 1 = 0": "((-1) + 1) = 0",
+        "3 * (5 - 4 / 2) = 3 * 5 - 3 * 4 / 2":
+            "(3 * (5 - (4 / 2))) = ((3 * 5) - ((3 * 4) / 2))",
+        "-6 + 9 + -13 + 4 + 6 + 0 = 0":
+            "((((((-6) + 9) + (-13)) + 4) + 6) + 0) = 0",
+        "Q * (C_p - C_tissue / Kp) = Q * C_p - Q * C_tissue / Kp":
+            "(Q * (C_p - (C_tissue / Kp))) = ((Q * C_p) - ((Q * C_tissue) / Kp))",
+        "dA_liver/dt = Q * (C_p - C_liver / Kp)":
+            "dA_liver/dt = (Q * (C_p - (C_liver / Kp)))",
+    }
+    for expression, canonical in expected.items():
+        assert to_lean_expression(expression) == canonical, expression
 
 
 def test_the_generated_theorem_is_the_statement_the_user_wrote() -> None:
@@ -4181,7 +4186,7 @@ def test_the_generated_theorem_is_the_statement_the_user_wrote() -> None:
     code = pipeline.generate_lean_code(
         "(a+b)^2 = a^2 + 2ab + b^2", ["a", "b"])
     # The implicit product is explicit ...
-    assert "2 * a * b" in code
+    assert "((2 * a) * b)" in code
     # ... and no LaTeX macro survives into the theorem.
     assert "\\" not in code
     assert "sorry" not in code
@@ -4199,7 +4204,7 @@ def test_a_latex_statement_reaches_lean_as_lean() -> None:
     from agentic_pipeline import LeanAgenticPipeline
     pipeline = LeanAgenticPipeline(use_mathlib=True)
     result = pipeline.run("(a+b)^2 = a^2 + 2ab + b^2")
-    assert "2 * a * b" in (result.get('lean_code') or '')
+    assert "((2 * a) * b)" in (result.get('lean_code') or '')
     assert "\\" not in (result.get('lean_code') or '')
     assert "sorry" not in (result.get('lean_code') or '')
     if pipeline.use_mathlib:
