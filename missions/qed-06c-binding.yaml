@@ -1,0 +1,95 @@
+# Phase 3 mission C: statement/proof/axiom binding and adversarial tests.
+mission:
+  name: qed-06c-binding
+  goal: |
+    Use tools now; do not reply with only a plan. Edit files in QED/ directly.
+    Do not create git commits. Do not run agentic_pipeline.py CLI directly;
+    use pytest/temp paths so tracked output.lean is unchanged.
+
+    In agentic_pipeline.py:
+    1. Add a canonical binding helper `build_statement_binding(expression,
+       node, lean_code, inferred_type, free_vars, hypotheses)` returning:
+       `inferred_type`, `free_vars`, `denominator_assumptions` (list of the
+       positivity/denominator binders actually emitted for the theorem),
+       `statement_canonical` (parser.ast_to_lean(node)), `statement_hash`
+       (SHA-256 hex of statement_canonical), `proof_sha256` (SHA-256 hex of
+       the exact lean_code string).
+    2. Before accepting proof success in BOTH static and adapter repair paths,
+       extract the theorem statement text from `lean_code` (between the
+       theorem's `: ` and ` := by`) and canonically compare it to
+       `ast_to_lean(node)`. Any mismatch, missing/unparseable statement, or
+       reparse-to-different-canonical-AST must fail closed with a precise
+       reason and never return success. Use strict parse/recompare via
+       parser if possible.
+    3. Change `_verify_no_sorry_axioms` behavior so callers can obtain the
+       actual parsed axiom report for the checked target theorem (target name,
+       axiom list, clean flag, raw report line) while preserving the existing
+       2-tuple `(bool, reason)` API for existing tests. Record the report in
+       the successful result's `axiom_report`. Fail closed on compile error,
+       missing report, sorry/sorryAx/admit/axiom, or unapproved axiom;
+       ALLOWED_AXIOMS stays exactly {propext, Classical.choice, Quot.sound}.
+       Update existing monkeypatch tests only as needed to simulate a genuine
+       axiom report without weakening their assertions.
+    4. Every successful result (and trace written by run()) must include:
+       `inferred_type`, `free_vars`, `denominator_assumptions`,
+       `statement_canonical`, `statement_hash`, `proof_sha256`,
+       `axiom_report`. In run() final gate, recompute/verify statement hash,
+       proof_sha256 matches lean_code, axiom_report is present and clean, and
+       fail closed (success=False, no artifact) on any mismatch or missing
+       report.
+    5. Add `test_semantic_binding.py` with deterministic adversarial tests:
+       successful binding fields and hash consistency; different statements
+       produce different hashes; tampered theorem statement fails pre-success
+       check; missing axiom report fails; sorry/admit/axiom/unapproved axiom
+       fail; proof_sha mismatch fails run final gate; review that no test is
+       tautological. Keep full test_axiom_audit.py, test_semantic_closure.py,
+       test_pipeline.py green.
+
+constraints:
+  - "Only modify files inside QED/; no git commits; do not modify output.lean."
+  - "Do not weaken assertions, axiom allowlist, or fail-closed checks."
+  - "Do not broaden grammar/macro support."
+
+git_state_guard: true
+sandbox_mode: enforce
+require_change: true
+verification:
+  clean_room: true
+  commands:
+    - "python3 -m pytest test_axiom_audit.py -q -p no:cacheprovider"
+    - "python3 -m pytest test_semantic_closure.py -q -p no:cacheprovider"
+    - "python3 -m pytest test_semantic_binding.py -q -p no:cacheprovider"
+    - "python3 -m pytest test_pipeline.py -q -p no:cacheprovider"
+  probes:
+    - command: "python3 -m pytest test_semantic_binding.py -q -p no:cacheprovider"
+      contains: "passed"
+  timeout_seconds: 1200
+  auto_probes:
+    enabled: false
+review:
+  enabled: true
+  required: true
+  adapter: command
+  retry_on_rejection: false
+recovery:
+  max_attempts: 1
+budget:
+  max_wall_seconds: 3000
+  max_sends: 6
+adapter: opencode
+required_model: opencode-go/deepseek-v4.1-flash
+adapters:
+  opencode:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: "2100"
+    timeout_seconds: 2400
+  command:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: "2100"
+    timeout_seconds: 2400
+allowed_paths: ["**"]
+forbidden_paths: [".git/**", ".tether/**"]
