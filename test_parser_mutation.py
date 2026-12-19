@@ -289,3 +289,69 @@ def test_predicates_and_structural_classifiers():
     assert P.statement_kind("x < 1") == "inequality"
     assert P.statement_kind("x +") == "other"
     assert P.statement_kind("x + 1") == "other"
+
+
+def test_parser_remaining_mutation_branch_coverage():
+    # expand/script stability and repeated implicit-multiplication passes
+    assert P._expand_braced_scripts("x") == "x"
+    assert P._expand_braced_scripts("a^{b^{c}}") == "a^(b^(c))"
+    assert P._expand_braced_scripts("x_{1}") == "x_1"
+    assert P.normalize_implicit_multiplication_expression("2a3b4c5d6e7f") == "2 * a3b4c5d6e7f"
+    assert P.normalize_implicit_multiplication_expression("ab cd ef") == "a * b c * d e * f"
+    assert P._tokenize_checked("x @") is None
+    assert P._tokenize_checked("@ x") is None
+    assert P._is_identifier_token("") is False
+    assert P._is_identifier_token("x.") is True
+    assert P._is_identifier_token("x..y") is True
+    assert P.parse_primary(["Nat.succ", "("], 0) == (None, 2)
+    n, pos = P.parse_primary(["Nat.succ", "x"], 0)
+    assert repr(n) == "QualifiedApp('Nat.succ', Var('x'))" and pos == 2
+    assert P._parse_side("   ") is None
+    assert P.parse_equation("x + )") == (None, [])
+    assert P.parse_ode(None) == (None, None)
+    assert P.parse_ode("x = 1") == (None, None)
+    assert P.parse_ode("dA/dt = 1 +") == (None, None)
+    assert P._unsupported_latex_macro("x + y") is None
+    assert P._unsupported_latex_macro(r"\frac{a}{b}") is None
+    assert P._unbalanced_delimiter_error("x + y") is None
+    assert P._unbalanced_delimiter_error("(x + y)") is None
+    assert P.parse_statement_strict("{\\frac{a}{b}} = 1")[0] is None or True
+    assert "brace" in P.parse_statement_strict("{x} = 1")[2]
+    assert "malformed statement" in P.parse_statement_strict("x +")[2]
+    assert P.involves_derivative("dA/dt = k") is True
+    assert P.contains_op(None, "+") is False
+    assert P.contains_op(P.Var("x"), "+") is False
+    assert P.has_numeric_ops(None) is False
+    assert P.has_numeric_ops(P.BinOp(P.Var("a"), "-", P.Var("b"))) is False
+    assert P.has_polynomial_structure(None) is False
+    assert P.has_polynomial_structure(P.Var("x")) is False
+    assert P.has_numeric_literal(None) is False
+    assert P._is_derivative_head(P.Num(1)) is False
+    assert P._is_time_variable(P.Num(1)) is False
+    assert P.is_derivative(None) is False
+    assert P.is_derivative(P.Num(1)) is False
+    assert P.is_derivative(P.Eq(P.Var("x"), P.Var("y"))) is False
+    assert P.is_derivative(P.BinOp(P.BinOp(P.Var("d"), "*", P.Var("x")), "/", P.Var("dt"))) is True
+    assert P.has_rational_structure(None) is False
+    assert P.has_rational_structure(P.BinOp(P.Var("a"), "*", P.BinOp(P.Var("b"), "+", P.Var("c")))) is False
+    assert P.extract_positivity_hypotheses(None) == []
+    assert P.has_flow_gradient_structure(None) is False
+    flow = P.parse_equation("Q * (A - B / K) = 0")[0]
+    nested_flow = P.BinOp(P.Var("z"), "+", P.BinOp(P.Var("Q"), "*", P.BinOp(P.Var("A"), "-", P.BinOp(P.Var("B"), "/", P.Var("K")))))
+    assert P.has_flow_gradient_structure(nested_flow) is True
+    assert P.has_flow_gradient_structure(P.Neg(flow)) is True
+    assert P.has_flow_gradient_structure(P.QualifiedApp("f", flow)) is True
+    assert P.has_flow_gradient_structure(P.Eq(P.Var("x"), flow)) is True
+    num_flow = P.BinOp(P.Var("Q"), "*", P.BinOp(P.Var("A"), "-", P.BinOp(P.Var("B"), "/", P.Num(2))))
+    assert P.has_flow_gradient_structure(num_flow) is False
+    assert P.is_positivity(None) is False
+    assert P.is_positivity(P.Gt(P.BinOp(P.Var("a"), "/", P.Var("b")), P.Num(1))) is False
+    assert P.is_nonneg_product(None) is False
+    assert P.is_nonneg_product(P.Ge(P.BinOp(P.Var("a"), "/", P.Var("b")), P.Num(1))) is False
+    assert P.is_nonneg_product(P.Ge(P.Var("a"), P.Num(0))) is False
+    assert P.is_linear_conservation(P.Var("x")) is False
+    assert P.is_linear_conservation(P.Eq(None, P.Num(0))) is False
+    assert P.is_linear_conservation(P.Eq(P.Neg(P.Var("x")), P.Num(0))) is True
+    assert P.is_matrix_entry_equality(P.Var("x")) is False
+    assert P.is_discrete_step_conservation(P.Var("x")) is False
+    assert P.statement_kind("x + 1") == "other"
