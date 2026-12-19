@@ -1,0 +1,58 @@
+# Phase 3 mission: capture/review/verify parser AST work recovered from
+# session 6d573d170e5d (execution timed out after producing passing code).
+mission:
+  name: qed-06a-salvage-parser-ast
+  goal: |
+    Use tools now; do not reply with only a plan. Do not create git commits.
+    Copy these two existing files byte-for-byte into QED/:
+      cp /private/var/folders/02/4rz8kd3n3m76nh_6gnwyhq340000gn/T/opencode/isolated/qed-06a-parser/parser.py parser.py
+      cp /private/var/folders/02/4rz8kd3n3m76nh_6gnwyhq340000gn/T/opencode/isolated/qed-06a-parser/test_semantic_closure.py test_semantic_closure.py
+    Do not change file contents. Verification below checks them.
+
+constraints:
+  - "Only write those two files inside QED/; no git commits."
+  - "Keep both files byte-identical to the isolated source copies."
+
+git_state_guard: true
+sandbox_mode: enforce
+require_change: true
+verification:
+  clean_room: true
+  commands:
+    - "python3 -m pytest test_axiom_audit.py -q -p no:cacheprovider"
+    - "python3 -m pytest test_semantic_closure.py -q -p no:cacheprovider"
+    - "python3 -m pytest test_pipeline.py -q -p no:cacheprovider"
+    - "python3 -c \"from parser import SUPPORTED_MACROS, ast_to_lean, parse_statement_strict; print('PARSER AST OK', len(SUPPORTED_MACROS))\""
+  probes:
+    - command: "python3 -m pytest test_semantic_closure.py -q -p no:cacheprovider"
+      contains: "passed"
+  timeout_seconds: 900
+  auto_probes:
+    enabled: false
+review:
+  enabled: true
+  required: true
+  adapter: command
+  retry_on_rejection: false
+recovery:
+  max_attempts: 1
+budget:
+  max_wall_seconds: 1800
+  max_sends: 6
+adapter: opencode
+required_model: opencode-go/deepseek-v4.1-flash
+adapters:
+  opencode:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: "600"
+    timeout_seconds: 900
+  command:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: "600"
+    timeout_seconds: 900
+allowed_paths: ["**"]
+forbidden_paths: [".git/**", ".tether/**"]
