@@ -1,0 +1,57 @@
+# Phase 5 mission: capture dead text-renderer subtraction (traces runtime
+# artifact is gitignored and not a deliverable).
+mission:
+  name: qed-07b-subtraction-capture
+  goal: |
+    Use tools now; reply briefly. Copy this one file byte-for-byte into QED/:
+      cp /private/var/folders/02/4rz8kd3n3m76nh_6gnwyhq340000gn/T/opencode/isolated/qed-07-sub.py agentic_pipeline.py
+    You may run the declared pytest verification commands; do not modify
+    output.lean. The gitignored runtime traces.json may be rewritten by test
+    commands and is not a deliverable. No git commits.
+
+constraints:
+  - "Only agentic_pipeline.py is the source deliverable; do not modify output.lean."
+  - "gitignored runtime traces.json is allowed to change during tests; no git commits."
+  - "Keep all tests and fail-closed checks intact."
+
+git_state_guard: true
+sandbox_mode: enforce
+require_change: true
+verification:
+  clean_room: true
+  commands:
+    - "python3 -m pytest test_axiom_audit.py test_semantic_closure.py test_semantic_binding.py test_pipeline.py -q -p no:cacheprovider"
+    - "python3 -c \"import agentic_pipeline as a; assert not hasattr(a, '_lean_adjacency') and not hasattr(a, '_LEAN_ADJACENCY_RE'); print('DEAD TEXT RENDERER REMOVED')\""
+  probes:
+    - command: "python3 -m pytest test_semantic_closure.py -q -p no:cacheprovider"
+      contains: "passed"
+  timeout_seconds: 900
+  auto_probes:
+    enabled: false
+review:
+  enabled: true
+  required: true
+  adapter: command
+  retry_on_rejection: false
+recovery:
+  max_attempts: 1
+budget:
+  max_wall_seconds: 1800
+  max_sends: 6
+adapter: opencode
+required_model: opencode-go/deepseek-v4.1-flash
+adapters:
+  opencode:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: "600"
+    timeout_seconds: 900
+  command:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: "600"
+    timeout_seconds: 900
+allowed_paths: ["**"]
+forbidden_paths: [".git/**", ".tether/**"]
