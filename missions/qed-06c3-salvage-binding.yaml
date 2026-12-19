@@ -1,0 +1,58 @@
+# Phase 3 mission C3: capture verified binding wiring + adversarial tests.
+mission:
+  name: qed-06c3-salvage-binding
+  goal: |
+    Use tools now; do not reply with only a plan. Do not create git commits.
+    Run these exact commands in QED/:
+      cp /private/var/folders/02/4rz8kd3n3m76nh_6gnwyhq340000gn/T/opencode/isolated/qed-06c3/agentic_pipeline.py agentic_pipeline.py
+      cp /private/var/folders/02/4rz8kd3n3m76nh_6gnwyhq340000gn/T/opencode/isolated/qed-06c3/test_pipeline.py test_pipeline.py
+      cp /private/var/folders/02/4rz8kd3n3m76nh_6gnwyhq340000gn/T/opencode/isolated/qed-06c3/test_semantic_binding.py test_semantic_binding.py
+    Do not modify output.lean or any other file.
+
+constraints:
+  - "Only write those three files inside QED/; no git commits."
+  - "Do not modify output.lean; keep all tests and fail-closed checks intact."
+
+git_state_guard: true
+sandbox_mode: enforce
+require_change: true
+verification:
+  clean_room: true
+  commands:
+    - "python3 -m pytest test_axiom_audit.py -q -p no:cacheprovider"
+    - "python3 -m pytest test_semantic_closure.py -q -p no:cacheprovider"
+    - "python3 -m pytest test_semantic_binding.py -q -p no:cacheprovider"
+    - "python3 -m pytest test_pipeline.py -q -p no:cacheprovider"
+  probes:
+    - command: "python3 -m pytest test_semantic_binding.py -q -p no:cacheprovider"
+      contains: "passed"
+  timeout_seconds: 900
+  auto_probes:
+    enabled: false
+review:
+  enabled: true
+  required: true
+  adapter: command
+  retry_on_rejection: false
+recovery:
+  max_attempts: 1
+budget:
+  max_wall_seconds: 1800
+  max_sends: 6
+adapter: opencode
+required_model: opencode-go/deepseek-v4.1-flash
+adapters:
+  opencode:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: "600"
+    timeout_seconds: 900
+  command:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: "600"
+    timeout_seconds: 900
+allowed_paths: ["**"]
+forbidden_paths: [".git/**", ".tether/**"]
