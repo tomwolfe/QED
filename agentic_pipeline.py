@@ -22,7 +22,6 @@ from parser import (
     parse_expression,
     tokenize,
     normalize_implicit_multiplication,
-    normalize_implicit_multiplication_expression,
     contains_op,
     is_inequality,
     has_numeric_ops,
@@ -620,38 +619,6 @@ def _reading_is_faithful(node: Optional[ASTNode]) -> bool:
 #     (``Nat.succ 0``), not a product: Lean has no ``Nat.succ * 0``;
 #   * ``!=`` is not a Lean operator -- Lean spells it ``≠``.
 # ---------------------------------------------------------------------------
-
-# A Lean name, possibly qualified (``Nat.succ``).
-_LEAN_NAME = r'[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*'
-
-# Two operands separated by whitespace, with no operator between them.
-# The parser reads that adjacency as a product, so Lean has to see one too.
-_LEAN_ADJACENCY_RE = re.compile(
-    r'(?P<left>' + _LEAN_NAME + r'|\d+|\))'
-    r'(?P<space>\s+)'
-    r'(?P<right>' + _LEAN_NAME + r'|\d+|\()'
-)
-
-
-def _lean_adjacency(match: 're.Match[str]') -> str:
-    """Render one adjacent pair of operands as Lean.
-
-    A qualified name applied to an operand is an APPLICATION in Lean, so
-    ``Nat.succ 0`` stays as it is; every other adjacency is a product.
-
-    The left operand must also really START where the match starts: the
-    regex can find the tail of a name (``lpha`` in ``\\alpha``), and a
-    LaTeX control word is not an operand at all.  Both are left alone, so
-    an unsupported macro stays unsupported instead of being mangled.
-    """
-    left = match.group('left')
-    if left != ')':
-        before = match.string[:match.start()]
-        if before and (before[-1].isalnum() or before[-1] in '_\\'):
-            return match.group(0)
-    if '.' in left:
-        return match.group(0)
-    return f'{left} * {match.group("right")}'
 
 
 def to_lean_expression(expression: str) -> str:
