@@ -44,7 +44,7 @@ from typing import Dict, Iterable, Iterator, List, NamedTuple, Optional
 ARTIFACT_NAME = "output.lean"
 
 #: Generated export and audit artefacts.  The export is regenerated from
-#: ProjectAurelius source and the audit JSON is emitted by the standalone
+#: a domain export source and its audit JSON is emitted by the standalone
 #: export checker; both are guarded so verification runs cannot leave the
 #: repository dirty.
 EXPORT_ARTIFACT_NAME = "AureliusExport.lean"
