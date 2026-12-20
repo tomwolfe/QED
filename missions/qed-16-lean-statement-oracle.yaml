@@ -93,6 +93,7 @@ mission:
 constraints:
   - "Only modify agentic_pipeline.py, test_semantic_binding.py, test_semantic_closure.py, test_pipeline.py (tests only as needed for compatibility/new assertions)."
   - "Do not weaken existing statement/AST/axiom/sorry gates or delete tests; no sorry/axioms beyond propext, Classical.choice, Quot.sound; do not touch downstream export files."
+  - "traces.json (gitignored) and output.lean are allowed runtime artifacts only. If a local check rewrites tracked output.lean, restore its original bytes before finishing; the payload must contain only intended source/test edits."
   - "No commits."
 
 git_state_guard: true
