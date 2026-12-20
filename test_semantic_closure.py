@@ -20,9 +20,11 @@ from parser import (
     Neg,
     Num,
     ODE,
+    QualifiedApp,
     SUPPORTED_MACROS,
     Var,
     ast_to_lean,
+    canonical_form,
     extract_positivity_hypotheses,
     has_rational_structure,
     parse_equation,
@@ -384,3 +386,26 @@ def test_core_scope_quarantines_downstream_exports():
                  "scripts/check_fin14_exports.py"):
         assert name in quarantined
     assert scope["required_model"] == "opencode-go/deepseek-v4.1-flash"
+
+
+def test_implicit_multiplication_matches_explicit_product_canonical_ast():
+    node, free_vars = _assert_ok("2ab = c")
+    explicit, explicit_vars = _assert_ok("2 * a * b = c")
+    assert repr(node) == repr(explicit)
+    assert "Var('ab')" not in repr(node)
+    assert canonical_form(node) == canonical_form(explicit)
+    assert ast_to_lean(node) == "((2 * a) * b) = c"
+    assert free_vars == explicit_vars == ["a", "b", "c"]
+
+
+def test_qualified_application_is_not_multiplication_in_canonical_form():
+    app_node, app_vars = _assert_ok("Nat.succ 0 = 1")
+    assert isinstance(app_node.left, QualifiedApp)
+    assert repr(app_node.left) == "QualifiedApp('Nat.succ', Num(0))"
+    assert app_vars == ["Nat.succ"]
+    assert ast_to_lean(app_node) == "Nat.succ 0 = 1"
+
+    product_node, _ = _assert_ok("Nat.succ * 0 = 1")
+    assert isinstance(product_node.left, BinOp)
+    assert ast_to_lean(product_node) == "(Nat.succ * 0) = 1"
+    assert canonical_form(app_node) != canonical_form(product_node)

@@ -22,7 +22,12 @@ from agentic_pipeline import (
     _verify_statement_binding,
     build_statement_binding,
 )
-from parser import ast_to_lean, canonical_form, parse_statement_strict
+from parser import (
+    QualifiedApp,
+    ast_to_lean,
+    canonical_form,
+    parse_statement_strict,
+)
 
 
 _BINDING_FIELDS = (
@@ -723,3 +728,197 @@ def test_artifact_guard_repository_root_is_the_module_directory():
     import artifact_guard
     from pathlib import Path as _Path
     assert artifact_guard.repository_root() == _Path(artifact_guard.__file__).resolve().parent
+
+
+def test_build_statement_binding_reflects_emitted_binder_order_and_positivity():
+    expression = "x / y > 0"
+    node, free_vars = _parse(expression)
+    statement = "(x : ℝ) / y > (0 : ℝ)"
+    lean_ab = (
+        f"theorem qed_goal (x y : ℝ) (hx : 0 < x) (hy : 0 < y) : "
+        f"{statement} := by\n  positivity\n"
+    )
+    lean_ba = (
+        f"theorem qed_goal (y x : ℝ) (hy : 0 < y) (hx : 0 < x) : "
+        f"{statement} := by\n  positivity\n"
+    )
+
+    binding_ab = build_statement_binding(
+        expression, node, lean_ab, "Real", free_vars, [],
+    )
+    binding_ba = build_statement_binding(
+        expression, node, lean_ba, "Real", free_vars, [],
+    )
+
+    assert binding_ab["binders"] == "(x y : ℝ) (hx : 0 < x) (hy : 0 < y)"
+    assert binding_ba["binders"] == "(y x : ℝ) (hy : 0 < y) (hx : 0 < x)"
+    assert binding_ab["binders"] != binding_ba["binders"]
+    assert binding_ab["positivity_assumptions"] == [
+        "(hx : 0 < x)", "(hy : 0 < y)",
+    ]
+    assert binding_ba["positivity_assumptions"] == [
+        "(hy : 0 < y)", "(hx : 0 < x)",
+    ]
+    assert (
+        binding_ab["positivity_assumptions"]
+        != binding_ba["positivity_assumptions"]
+    )
+    assert binding_ab["statement_canonical"] == "(x / y) > 0"
+    assert binding_ab["statement_hash"] == binding_ba["statement_hash"]
+    assert binding_ab["input_ast_hash"] == binding_ba["input_ast_hash"]
+    assert binding_ab["proof_sha256"] != binding_ba["proof_sha256"]
+
+
+def test_build_statement_binding_rejects_malformed_or_ambiguous_headers():
+    node, free_vars = _parse("0 = 0")
+    malformed_headers = [
+        "theorem qed_goal : 0 = 0\n  rfl\n",
+        (
+            "theorem qed_goal : 0 = 0 := by\n  rfl\n"
+            "theorem qed_goal : 0 = 0 := by\n  rfl\n"
+        ),
+        "theorem qed_goal (x : Nat : 0 = 0 := by\n  rfl\n",
+    ]
+    for lean_code in malformed_headers:
+        with pytest.raises(ValueError):
+            build_statement_binding(
+                "0 = 0", node, lean_code, "Nat", free_vars, [],
+            )
+
+
+def test_implicit_multiplication_binding_hashes_canonical_product_ast(
+    tmp_path: Path,
+) -> None:
+    pipeline = _pipeline(tmp_path)
+    expression = "2ab = c"
+    node, free_vars = _parse(expression)
+    explicit_node, explicit_vars = _parse("2 * a * b = c")
+    different_node, different_vars = _parse("2a = c")
+
+    assert repr(node) == repr(explicit_node)
+    assert free_vars == explicit_vars == ["a", "b", "c"]
+    assert "Var('ab')" not in repr(node)
+
+    lean_code = pipeline.generate_lean_code(expression, free_vars)
+    binding = build_statement_binding(
+        expression, node, lean_code, "Nat", free_vars, [],
+    )
+    explicit_binding = build_statement_binding(
+        "2 * a * b = c", explicit_node,
+        pipeline.generate_lean_code("2 * a * b = c", explicit_vars),
+        "Nat", explicit_vars, [],
+    )
+    different_binding = build_statement_binding(
+        "2a = c", different_node,
+        pipeline.generate_lean_code("2a = c", different_vars),
+        "Nat", different_vars, [],
+    )
+
+    expected_hash = hashlib.sha256(
+        canonical_form(node).encode("utf-8")
+    ).hexdigest()
+    assert binding["statement_canonical"] == "((2 * a) * b) = c"
+    assert binding["input_ast_hash"] == expected_hash
+    assert binding["input_ast_hash"] == explicit_binding["input_ast_hash"]
+    assert binding["input_ast_hash"] != different_binding["input_ast_hash"]
+
+
+def test_declared_macros_bind_canonically_and_unknown_macros_fail_closed(
+    tmp_path: Path,
+) -> None:
+    pipeline = _pipeline(tmp_path)
+    declared = [
+        (r"\frac{1}{2} = x", "(1 / 2) = x"),
+        (r"a \le b", "a ≤ b"),
+    ]
+    for expression, expected_statement in declared:
+        node, free_vars = _parse(expression)
+        assert ast_to_lean(node) == expected_statement
+        lean_code = pipeline.generate_lean_code(expression, free_vars)
+        inferred_type = pipeline._get_var_type(free_vars, expression)
+        binding = build_statement_binding(
+            expression, node, lean_code, inferred_type, free_vars, [],
+        )
+        assert binding["statement_canonical"] == expected_statement
+        assert binding["input_ast_hash"] == hashlib.sha256(
+            canonical_form(node).encode("utf-8")
+        ).hexdigest()
+        assert binding["input_ast_hash"]
+
+    for expression in (r"a \pm b = c", r"\alpha = 1"):
+        node, free_vars, error = parse_statement_strict(expression)
+        assert node is None
+        assert free_vars == []
+        assert error is not None and "unsupported LaTeX macro" in error
+
+
+def test_qualified_application_binding_preserves_application_and_hash(
+    tmp_path: Path,
+) -> None:
+    pipeline = _pipeline(tmp_path)
+    expression = "Nat.succ 0 = 1"
+    node, free_vars = _parse(expression)
+    assert isinstance(node.left, QualifiedApp)
+    assert ast_to_lean(node) == "Nat.succ 0 = 1"
+
+    lean_code = pipeline.generate_lean_code(expression, free_vars)
+    binding = build_statement_binding(
+        expression, node, lean_code, "Nat", free_vars, [],
+    )
+    assert binding["statement_canonical"] == "Nat.succ 0 = 1"
+    assert binding["generated_statement"] == "Nat.succ 0 = 1"
+    assert "*" not in binding["generated_statement"]
+
+    product_expression = "Nat.succ * 0 = 1"
+    product_node, product_vars = _parse(product_expression)
+    product_binding = build_statement_binding(
+        product_expression, product_node,
+        pipeline.generate_lean_code(product_expression, product_vars),
+        "Nat", product_vars, [],
+    )
+    assert product_binding["statement_canonical"] == "(Nat.succ * 0) = 1"
+    assert binding["input_ast_hash"] != product_binding["input_ast_hash"]
+
+
+def test_denominator_goal_binding_contains_emitted_positivity_binder(
+    tmp_path: Path,
+) -> None:
+    pipeline = _pipeline(tmp_path)
+    expression = "x / y > 0"
+    node, free_vars = _parse(expression)
+    lean_code = pipeline.generate_lean_code(expression, free_vars)
+    binding = build_statement_binding(
+        expression, node, lean_code, "Real", free_vars, [],
+    )
+
+    assert "(hy : 0 < y)" in binding["positivity_assumptions"]
+    assert binding["denominator_assumptions"] == binding["positivity_assumptions"]
+    assert binding["positivity_assumptions"]
+    for assumption in binding["positivity_assumptions"]:
+        assert assumption in binding["binders"]
+
+
+def test_closed_false_truncating_statements_are_type_ascribed(
+    tmp_path: Path,
+) -> None:
+    pipeline = _pipeline(tmp_path)
+    cases = [
+        (
+            "1 - 2 = 0",
+            "Int",
+            "theorem qed_goal : ((1 - 2) : Int) = (0 : Int) := by",
+        ),
+        (
+            "2 * (1 / 2) < 1",
+            "Real",
+            "theorem qed_goal : ((2 * (1 / 2)) : ℝ) < (1 : ℝ) := by",
+        ),
+    ]
+    for expression, expected_type, ascribed_statement in cases:
+        node, _ = _parse(expression)
+        assert pipeline._get_var_type([], expression) == expected_type
+        lean_code = pipeline.generate_lean_code(expression)
+        assert ascribed_statement in lean_code
+        un_ascribed = ast_to_lean(node)
+        assert un_ascribed is not None
+        assert f"theorem qed_goal : {un_ascribed} := by" not in lean_code
