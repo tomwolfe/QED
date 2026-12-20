@@ -1,0 +1,64 @@
+mission:
+  name: two-repo-04c-remove-sibling-refs-qed
+  goal: |
+    Remove the hardcoded sibling/downstream repository proper-name token
+    "ProjectAurelius" from QED's core artifact_guard.py comment WITHOUT
+    changing any behavior, constant names, guarded artifact names, or tests.
+    Do not commit.
+
+    Specifically in artifact_guard.py, reword the comment above
+    EXPORT_ARTIFACT_NAME/AUDIT_ARTIFACT_NAME that mentions ProjectAurelius so
+    it says generically "a domain export source and its audit JSON ..."
+    (keep the existing behavior/guard semantics exactly). Ensure no occurrence
+    of the tokens ProjectAurelius, VeriTrial, DRIFT, Emergentia remains in
+    artifact_guard.py. Only this comment should change.
+constraints:
+  - "Only modify artifact_guard.py; preserve all constants/functions exactly; no commits."
+git_state_guard: true
+sandbox_mode: enforce
+require_change: true
+allowed_paths:
+  - "artifact_guard.py"
+  - ".ruff_cache/**"
+  - ".pytest_cache/**"
+  - ".mypy_cache/**"
+  - "**/__pycache__/**"
+forbidden_paths: [".git/**", ".tether/**"]
+verification:
+  clean_room: true
+  commands:
+    - "python3 -c \"t=open('artifact_guard.py').read(); assert not any(x in t for x in ('ProjectAurelius','VeriTrial','DRIFT','Emergentia')); print('TOKENS OK')\""
+    - "python3 -m py_compile artifact_guard.py agentic_pipeline.py parser.py axiom_audit.py claim_binding.py"
+    - "python3 -m pytest test_semantic_closure.py test_semantic_binding.py test_axiom_audit.py -q -p no:cacheprovider"
+    - "python3 -m pytest test_pipeline.py test_parser_mutation.py -q -p no:cacheprovider"
+  probes:
+    - command: "python3 -m pytest test_axiom_audit.py -q -p no:cacheprovider"
+      contains: "passed"
+  timeout_seconds: 600
+  auto_probes:
+    enabled: false
+review:
+  enabled: true
+  required: true
+  adapter: command
+  retry_on_rejection: false
+recovery:
+  max_attempts: 2
+budget:
+  max_wall_seconds: 1500
+  max_sends: 6
+adapter: opencode
+required_model: opencode-go/deepseek-v4.1-flash
+adapters:
+  opencode:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: "600"
+    timeout_seconds: 600
+  command:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: "600"
+    timeout_seconds: 600
