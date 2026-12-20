@@ -1,0 +1,147 @@
+mission:
+  name: qed-16-lean-statement-oracle
+  goal: |
+    Implement Phase 2 Lean-oracle semantic closure in agentic_pipeline.py and
+    add adversarial tests in the existing QED test files. Do not weaken any
+    existing gate/test. Do not commit.
+
+    REQUIRED BINDING FIELDS in every successful result AND trace (written by
+    write_trace from result):
+      - input_ast_hash: sha256 hex of parser.canonical_form(parsed input AST)
+        (import canonical_form from parser). Must differ for structurally
+        different ASTs.
+      - inferred_type: existing inferred type string.
+      - binders: the exact theorem binder text from _extract_theorem_header.
+      - positivity_assumptions: list of emitted positivity binders (same
+        technical source as denominator_assumptions; keep
+        denominator_assumptions for compatibility).
+      - generated_statement: the theorem statement text emitted in lean_code
+        (header["statement"]).
+      - statement_canonical: existing canonical AST Lean rendering.
+      - statement_hash: existing sha256 of statement_canonical.
+      - lean_elaborated_statement: the statement text printed by Lean itself
+        for the theorem declaration, obtained by compiling the proof source
+        with an appended `#check @<theorem_name>` (or equivalent environment
+        pretty-print) using the same _compile_lean_cmd/_compile_env as the
+        proof, then extracting the text after the declaration name/colon and
+        normalizing whitespace. This MUST come from Lean output, not from
+        reparsing with QED's own parser.
+      - lean_elaborated_statement_hash: sha256 hex of normalized
+        lean_elaborated_statement.
+      - proof_sha256: existing sha256 of exact proof source bytes.
+      - axiom_report: existing validated parsed axiom report.
+    Keep existing fields statement_canonical, statement_hash, proof_sha256,
+    free_vars, denominator_assumptions, axiom_report compatible.
+
+    FAIL-CLOSED ORACLE: Add a helper on the pipeline (e.g.
+    _lean_elaborated_statement_oracle(temp_path/lean_source, target)) that
+    runs Lean on a temporary copy with `#check @<target>` appended (use the
+    existing compile command/env/timeouts, clean up temp files in finally).
+    Fail closed (no success) on nonzero exit, timeout, missing target output,
+    empty/ambiguous elaborated statement, or inability to hash. Integrate into
+    build_statement_binding/execute_tactic_loop so every success path computes
+    and stores all fields above. The final gate in run() must recompute the
+    Lean-elaborated oracle from the exact proof source (fresh Lean invocation)
+    and reject success if:
+      * proof_sha256 mismatches exact source;
+      * input_ast_hash mismatches parsed input AST canonical_form;
+      * binders/generated_statement do not match the extracted theorem header;
+      * lean_elaborated_statement/hash is missing, malformed, or differs from
+        the freshly recomputed Lean oracle (including fabricated/tampered
+        hashes or Lean output for a different statement);
+      * existing statement/AST/axiom checks fail.
+    On final-gate failure clear success/lean_code and pop ALL binding fields
+    including the new ones so failed runs expose no stale success binding.
+    Keep run() writing trace/artifact behavior and existing API compatibility.
+    Any existing successful result must now carry the new fields.
+
+    ADVERSARIAL TESTS (add to test_semantic_binding.py and/or
+    test_semantic_closure.py; keep test_pipeline.py green; use real Lean for
+    at least one success oracle round-trip and monkeypatch deterministic Lean
+    outputs for failure/tamper cases to keep tests fast):
+      - Nat truncation: false truncating statement such as "1 - 2 = 0" or
+        "5 / 2 = 2" must fail semantics (no false proof), and oracle binding
+        cannot claim a mismatched elaboration.
+      - coercion / type ascription: closed rational/real statement keeps its
+        inferred type and oracle binds it; tampering ascription is rejected.
+      - binder order: parameters and positivity binders are bound exactly from
+        the generated header; reordered/modified binders mismatch fails.
+      - implicit multiplication: "2ab" AST/statement binding distinct from
+        explicit "2*a*b" text manipulation.
+      - declared vs unknown macros: declared macros (e.g. \frac, \cdot, \le)
+        parse/bind canonically; unknown macro fails closed (no success).
+      - qualified application: "Nat.succ 0" remains an application in AST/
+        generated statement/oracle binding (not multiplication).
+      - denominator assumptions: positivity binders for symbolic denominators
+        are present in positivity_assumptions and bound; missing/tampered
+        positivity assumption fails.
+      - false statements a truncating reading would prove (e.g. closed
+        subtraction/division below zero or rational inequality false over ℝ)
+        must not return success.
+      - Lean oracle tamper tests: nonzero oracle exit, timeout/empty output,
+        missing target line, wrong statement output/hash, tampered
+        lean_elaborated_statement_hash in a success result all fail closed in
+        the final gate and remove binding fields.
+      - input_ast_hash changes for two structurally different statements and
+        mismatches fail final gate; trace contains all fields on success.
+    Update any existing exact-dict binding assertions for the added fields
+    without weakening them. Verification runs the real QED semantic/pipeline
+    suites in a clean room; do not run long full-suite loops locally beyond
+    targeted checks. Use PYTHONDONTWRITEBYTECODE=1 and pytest -p no:cacheprovider
+    for local checks.
+
+constraints:
+  - "Only modify agentic_pipeline.py, test_semantic_binding.py, test_semantic_closure.py, test_pipeline.py (tests only as needed for compatibility/new assertions)."
+  - "Do not weaken existing statement/AST/axiom/sorry gates or delete tests; no sorry/axioms beyond propext, Classical.choice, Quot.sound; do not touch downstream export files."
+  - "No commits."
+
+git_state_guard: true
+sandbox_mode: enforce
+require_change: true
+allowed_paths:
+  - "agentic_pipeline.py"
+  - "test_semantic_binding.py"
+  - "test_semantic_closure.py"
+  - "test_pipeline.py"
+  - ".ruff_cache/**"
+  - ".pytest_cache/**"
+  - ".mypy_cache/**"
+  - "**/__pycache__/**"
+forbidden_paths: [".git/**", ".tether/**"]
+verification:
+  clean_room: true
+  commands:
+    - "python3 -m py_compile agentic_pipeline.py parser.py axiom_audit.py claim_binding.py artifact_guard.py"
+    - "python3 -m pytest test_semantic_closure.py test_semantic_binding.py test_axiom_audit.py -q -p no:cacheprovider"
+    - "python3 -m pytest test_pipeline.py test_parser_mutation.py -q -p no:cacheprovider"
+  probes:
+    - command: "python3 -m pytest test_semantic_binding.py -q -p no:cacheprovider"
+      contains: "passed"
+  timeout_seconds: 900
+  auto_probes:
+    enabled: false
+review:
+  enabled: true
+  required: true
+  adapter: command
+  retry_on_rejection: false
+recovery:
+  max_attempts: 2
+budget:
+  max_wall_seconds: 2400
+  max_sends: 8
+adapter: opencode
+required_model: opencode-go/deepseek-v4.1-flash
+adapters:
+  opencode:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: "1200"
+    timeout_seconds: 1200
+  command:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: "1200"
+    timeout_seconds: 1200
