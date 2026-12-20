@@ -69,6 +69,10 @@ _POSITIVITY_BINDER_RE = re.compile(
     r"^\(\s*[A-Za-z_]\w*\s*:\s*0\s*(?:<|≤)\s*.+\)$"
 )
 
+_ANSI_ESCAPE_RE = re.compile(
+    r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*(?:\x07|\x1b\\)|[@-Z\\-_])"
+)
+
 
 def build_statement_binding(
     expression: str,
@@ -77,12 +81,14 @@ def build_statement_binding(
     inferred_type: str,
     free_vars: Sequence[str],
     hypotheses: Sequence[str],
+    lean_elaborated_statement: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Build the canonical statement/proof binding for a verified theorem.
 
     The statement hash is taken over the parser's canonical Lean rendering
     of the AST (never over the raw input text), and the proof hash is taken
-    over the exact source string handed to the compiler.
+    over the exact source string handed to the compiler.  This function is
+    pure: the Lean-elaborated oracle statement is passed in by the caller.
     """
     canonical = ast_to_lean(node)
     if canonical is None:
@@ -94,19 +100,36 @@ def build_statement_binding(
         raise ValueError("cannot build statement binding: lean_code is not a string")
     header, header_error = _extract_theorem_header(lean_code)
     if header_error or header is None:
-        # Without a parseable theorem header we cannot derive the emitted
-        # binders from the source; keep only explicit caller-provided ones.
-        denominator_assumptions = list(hypotheses or [])
+        raise ValueError(
+            "cannot build statement binding: "
+            f"{header_error or 'missing theorem header'}"
+        )
+    # Record what the theorem actually declares, not an un-emitted guess.
+    denominator_assumptions = _extract_emitted_positivity_binders(lean_code)
+    positivity_assumptions = list(denominator_assumptions)
+    if lean_elaborated_statement is None:
+        normalized_oracle: Optional[str] = None
+        oracle_hash: Optional[str] = None
     else:
-        # Record what the theorem actually declares, not an un-emitted guess.
-        denominator_assumptions = _extract_emitted_positivity_binders(lean_code)
+        normalized_oracle = " ".join(lean_elaborated_statement.split())
+        oracle_hash = hashlib.sha256(
+            normalized_oracle.encode("utf-8")
+        ).hexdigest()
     return {
         "inferred_type": inferred_type,
         "free_vars": list(free_vars or []),
         "denominator_assumptions": denominator_assumptions,
+        "positivity_assumptions": positivity_assumptions,
+        "binders": header["binders"],
+        "generated_statement": header["statement"],
+        "input_ast_hash": hashlib.sha256(
+            canonical_form(node).encode("utf-8")
+        ).hexdigest(),
         "statement_canonical": canonical,
         "statement_hash": hashlib.sha256(canonical.encode("utf-8")).hexdigest(),
         "proof_sha256": hashlib.sha256(lean_code.encode("utf-8")).hexdigest(),
+        "lean_elaborated_statement": normalized_oracle,
+        "lean_elaborated_statement_hash": oracle_hash,
     }
 
 
@@ -1289,6 +1312,92 @@ class LeanAgenticPipeline:
             re.MULTILINE,
         )
 
+    def _lean_elaborated_statement_oracle(
+        self, temp_path: str, target: str
+    ) -> Tuple[bool, str, Optional[Dict[str, str]]]:
+        """Ask Lean to elaborate the theorem statement via ``#check @target``.
+
+        Fail-closed: returns ``(False, reason, None)`` on a non-zero exit,
+        timeout/exception, missing target line, empty statement, or ambiguous
+        multiple target lines.  On success returns the normalized elaborated
+        statement and its SHA-256 hash.
+        """
+        oracle_path = temp_path + ".oracle.lean"
+        try:
+            with open(temp_path, 'r') as f:
+                original_content = f.read()
+            oracle_code = (
+                original_content.rstrip()
+                + "\n\n#check @"
+                + target
+                + "\n"
+            )
+            with open(oracle_path, 'w') as f:
+                f.write(oracle_code)
+
+            result = subprocess.run(
+                self._compile_lean_cmd(oracle_path),
+                capture_output=True,
+                text=True,
+                timeout=self.lean_compile_timeout,
+                env=self._compile_env(),
+            )
+            if result.returncode != 0:
+                return False, (
+                    "Lean-elaborated statement oracle failed (fail-closed): "
+                    f"oracle check did not compile (exit {result.returncode})"
+                ), None
+            output = (result.stdout or "") + "\n" + (result.stderr or "")
+            output = _ANSI_ESCAPE_RE.sub("", output)
+            target_pattern = re.compile(
+                r"^\s*(?:info:\s*)?"
+                + re.escape(target)
+                + r"\s*:\s*(.+?)\s*$"
+            )
+            matches = [
+                match.group(1)
+                for line in output.splitlines()
+                for match in [target_pattern.match(line)]
+                if match is not None
+            ]
+            if not matches:
+                return False, (
+                    "Lean-elaborated statement oracle failed (fail-closed): "
+                    f"no #check line for target '{target}' was produced"
+                ), None
+            if len(matches) > 1:
+                return False, (
+                    "Lean-elaborated statement oracle failed (fail-closed): "
+                    f"ambiguous multiple #check lines for target '{target}'"
+                ), None
+            normalized = " ".join(matches[0].split())
+            if not normalized:
+                return False, (
+                    "Lean-elaborated statement oracle failed (fail-closed): "
+                    f"empty elaborated statement for target '{target}'"
+                ), None
+            return True, "", {
+                "statement": normalized,
+                "statement_hash": hashlib.sha256(
+                    normalized.encode("utf-8")
+                ).hexdigest(),
+            }
+        except subprocess.TimeoutExpired:
+            return False, (
+                "Lean-elaborated statement oracle failed (fail-closed): "
+                "oracle check timed out"
+            ), None
+        except Exception as e:
+            return False, (
+                "Lean-elaborated statement oracle failed (fail-closed): "
+                f"{e}"
+            ), None
+        finally:
+            try:
+                os.unlink(oracle_path)
+            except Exception:
+                pass
+
     def _verified_axiom_report(
         self, temp_path: str
     ) -> Tuple[bool, str, Optional[Dict[str, Any]]]:
@@ -1991,9 +2100,23 @@ class LeanAgenticPipeline:
                             axioms_clean, axioms_reason = False, report_reason
 
                     if axioms_clean:
+                        header, header_error = _extract_theorem_header(lean_code)
+                        if header_error or header is None:
+                            attempt['binding_error'] = (
+                                header_error or "missing theorem header"
+                            )
+                            continue
+                        oracle_ok, oracle_reason, oracle = (
+                            self._lean_elaborated_statement_oracle(
+                                temp_path, header['name'])
+                        )
+                        if not oracle_ok or oracle is None:
+                            attempt['binding_error'] = oracle_reason
+                            continue
                         binding = build_statement_binding(
                             expression, node, lean_code, inferred_type,
-                            list(free_vars or []), [])
+                            list(free_vars or []), [],
+                            lean_elaborated_statement=oracle['statement'])
                         return {
                             'success': True,
                             'lean_code': lean_code,
@@ -2124,9 +2247,25 @@ class LeanAgenticPipeline:
                                     if not report_ok:
                                         axioms_clean, axioms_reason = False, report_reason
                                 if axioms_clean:
+                                    header, header_error = _extract_theorem_header(
+                                        lean_code)
+                                    if header_error or header is None:
+                                        attempt['binding_error'] = (
+                                            header_error
+                                            or "missing theorem header"
+                                        )
+                                        continue
+                                    oracle_ok, oracle_reason, oracle = (
+                                        self._lean_elaborated_statement_oracle(
+                                            temp_path, header['name'])
+                                    )
+                                    if not oracle_ok or oracle is None:
+                                        attempt['binding_error'] = oracle_reason
+                                        continue
                                     binding = build_statement_binding(
                                         expression, node, lean_code, inferred_type,
-                                        list(free_vars or []), [])
+                                        list(free_vars or []), [],
+                                        lean_elaborated_statement=oracle['statement'])
                                     return {
                                         'success': True,
                                         'lean_code': lean_code,
@@ -2344,51 +2483,128 @@ class LeanAgenticPipeline:
                 for key in (
                     'inferred_type', 'free_vars', 'denominator_assumptions',
                     'statement_canonical', 'statement_hash', 'proof_sha256',
-                    'axiom_report',
+                    'axiom_report', 'input_ast_hash', 'binders',
+                    'positivity_assumptions', 'generated_statement',
+                    'lean_elaborated_statement',
+                    'lean_elaborated_statement_hash',
                 ):
                     result.pop(key, None)
 
             lean_code = result.get('lean_code') or ''
             has_sorry, sorry_reason = self.check_for_sorry(lean_code, '')
-            if has_sorry:
-                _fail_final(
-                    f"Rejected verified claim with sorry placeholder: {sorry_reason}")
-            else:
-                proof_sha = hashlib.sha256(lean_code.encode('utf-8')).hexdigest()
-                if result.get('proof_sha256') != proof_sha:
+            oracle_temp_path: Optional[str] = None
+            try:
+                if has_sorry:
                     _fail_final(
-                        "final gate rejected: proof source/hash mismatch")
+                        f"Rejected verified claim with sorry placeholder: {sorry_reason}")
                 else:
-                    node, free_vars, parse_error = parse_statement_strict(latex_input)
-                    canonical = ast_to_lean(node) if node is not None else None
-                    binding_ok = (
-                        parse_error is None
-                        and node is not None
-                        and canonical is not None
-                        and result.get('statement_canonical') == canonical
-                        and result.get('statement_hash') == hashlib.sha256(
-                            canonical.encode('utf-8')).hexdigest()
-                        and result.get('free_vars') == list(free_vars or [])
-                        and isinstance(result.get('inferred_type'), str)
-                        and bool(result.get('inferred_type'))
-                        and isinstance(result.get('denominator_assumptions'), list)
-                    )
-                    if not binding_ok:
+                    proof_sha = hashlib.sha256(
+                        lean_code.encode('utf-8')).hexdigest()
+                    if result.get('proof_sha256') != proof_sha:
                         _fail_final(
-                            "final gate rejected: statement binding metadata "
-                            "does not match the parsed AST")
+                            "final gate rejected: proof source/hash mismatch")
                     else:
-                        stmt_ok, stmt_reason = _verify_statement_binding(
-                            node, result.get('inferred_type'), lean_code)
-                        if not stmt_ok:
+                        node, free_vars, parse_error = parse_statement_strict(latex_input)
+                        canonical = ast_to_lean(node) if node is not None else None
+                        expected_input_ast_hash = (
+                            hashlib.sha256(
+                                canonical_form(node).encode('utf-8')
+                            ).hexdigest()
+                            if node is not None else None
+                        )
+                        header, header_error = _extract_theorem_header(lean_code)
+                        binding_ok = (
+                            parse_error is None
+                            and node is not None
+                            and canonical is not None
+                            and result.get('statement_canonical') == canonical
+                            and result.get('statement_hash') == hashlib.sha256(
+                                canonical.encode('utf-8')).hexdigest()
+                            and result.get('free_vars') == list(free_vars or [])
+                            and isinstance(result.get('inferred_type'), str)
+                            and bool(result.get('inferred_type'))
+                            and isinstance(
+                                result.get('denominator_assumptions'), list)
+                            and result.get('input_ast_hash')
+                            == expected_input_ast_hash
+                            and not header_error
+                            and header is not None
+                            and result.get('binders') == header['binders']
+                            and result.get('generated_statement')
+                            == header['statement']
+                            and result.get('positivity_assumptions')
+                            == _extract_emitted_positivity_binders(lean_code)
+                        )
+                        if not binding_ok:
                             _fail_final(
-                                f"final gate rejected: {stmt_reason}")
+                                "final gate rejected: statement binding metadata "
+                                "does not match the parsed AST")
                         else:
-                            report_ok, report_reason = _validate_clean_axiom_report(
-                                result.get('axiom_report'))
-                            if not report_ok:
+                            stmt_ok, stmt_reason = _verify_statement_binding(
+                                node, result.get('inferred_type'), lean_code)
+                            if not stmt_ok:
                                 _fail_final(
-                                    "final gate rejected: " + report_reason)
+                                    f"final gate rejected: {stmt_reason}")
+                            else:
+                                report_ok, report_reason = _validate_clean_axiom_report(
+                                    result.get('axiom_report'))
+                                if not report_ok:
+                                    _fail_final(
+                                        "final gate rejected: " + report_reason)
+                                else:
+                                    with tempfile.NamedTemporaryFile(
+                                        mode='w', suffix='.lean',
+                                        delete=False,
+                                    ) as f:
+                                        f.write(lean_code)
+                                        oracle_temp_path = f.name
+                                    oracle_ok, oracle_reason, oracle = (
+                                        self._lean_elaborated_statement_oracle(
+                                            oracle_temp_path, header['name'])
+                                    )
+                                    if not oracle_ok or oracle is None:
+                                        _fail_final(
+                                            "final gate rejected: "
+                                            + oracle_reason)
+                                    else:
+                                        oracle_stmt = oracle.get('statement')
+                                        oracle_hash = oracle.get('statement_hash')
+                                        expected_oracle_hash = (
+                                            hashlib.sha256(
+                                                oracle_stmt.encode('utf-8')
+                                            ).hexdigest()
+                                            if isinstance(oracle_stmt, str)
+                                            else None
+                                        )
+                                        result_stmt = result.get(
+                                            'lean_elaborated_statement')
+                                        result_hash = result.get(
+                                            'lean_elaborated_statement_hash')
+                                        if not (
+                                            isinstance(oracle_stmt, str)
+                                            and bool(oracle_stmt)
+                                            and oracle_hash
+                                            == expected_oracle_hash
+                                            and isinstance(result_stmt, str)
+                                            and bool(result_stmt)
+                                            and result_stmt == oracle_stmt
+                                            and result_hash
+                                            == expected_oracle_hash
+                                            and result_hash
+                                            == hashlib.sha256(
+                                                result_stmt.encode('utf-8')
+                                            ).hexdigest()
+                                        ):
+                                            _fail_final(
+                                                "final gate rejected: "
+                                                "Lean-elaborated statement "
+                                                "binding mismatch")
+            finally:
+                if oracle_temp_path is not None:
+                    try:
+                        os.unlink(oracle_temp_path)
+                    except Exception:
+                        pass
         self.write_artifact(result)
         self.write_trace(result)
         return result

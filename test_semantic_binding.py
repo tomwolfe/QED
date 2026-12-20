@@ -8,6 +8,7 @@ and the final success gate in ``LeanAgenticPipeline.run``.
 from __future__ import annotations
 
 import hashlib
+import json
 import types
 from pathlib import Path
 
@@ -21,18 +22,55 @@ from agentic_pipeline import (
     _verify_statement_binding,
     build_statement_binding,
 )
-from parser import ast_to_lean, parse_statement_strict
+from parser import ast_to_lean, canonical_form, parse_statement_strict
 
 
 _BINDING_FIELDS = (
     "inferred_type",
     "free_vars",
     "denominator_assumptions",
+    "positivity_assumptions",
+    "binders",
+    "generated_statement",
+    "input_ast_hash",
     "statement_canonical",
     "statement_hash",
     "proof_sha256",
+    "lean_elaborated_statement",
+    "lean_elaborated_statement_hash",
     "axiom_report",
 )
+
+
+def _oracle_result(statement: str):
+    normalized = " ".join(statement.split())
+    return (
+        True,
+        "",
+        {
+            "statement": normalized,
+            "statement_hash": hashlib.sha256(
+                normalized.encode("utf-8")
+            ).hexdigest(),
+        },
+    )
+
+
+def _patch_oracle(
+    monkeypatch: pytest.MonkeyPatch,
+    pipeline: LeanAgenticPipeline,
+    statement: str = "0 = 0",
+):
+    calls: list[tuple[str, str]] = []
+
+    def _oracle(temp_path: str, target: str):
+        calls.append((temp_path, target))
+        return _oracle_result(statement)
+
+    monkeypatch.setattr(
+        pipeline, "_lean_elaborated_statement_oracle", _oracle,
+    )
+    return calls
 
 
 def _parse(expression: str):
@@ -79,9 +117,17 @@ def test_build_statement_binding_returns_canonical_statement_and_exact_hashes():
         # Derived from the emitted theorem binders, not from the caller's
         # (here empty) hypothesis list.
         "denominator_assumptions": ["(hy : 0 < y)"],
+        "positivity_assumptions": ["(hy : 0 < y)"],
+        "binders": "(x y : ℝ) (hy : 0 < y)",
+        "generated_statement": "(x : ℝ) / y > (0 : ℝ)",
+        "input_ast_hash": hashlib.sha256(
+            canonical_form(node).encode("utf-8")
+        ).hexdigest(),
         "statement_canonical": canonical,
         "statement_hash": hashlib.sha256(canonical.encode("utf-8")).hexdigest(),
         "proof_sha256": hashlib.sha256(lean_code.encode("utf-8")).hexdigest(),
+        "lean_elaborated_statement": None,
+        "lean_elaborated_statement_hash": None,
     }
 
     # The proof hash binds the exact source bytes: adding a newline changes it
@@ -91,6 +137,19 @@ def test_build_statement_binding_returns_canonical_statement_and_exact_hashes():
     )
     assert child["proof_sha256"] != binding["proof_sha256"]
     assert child["statement_hash"] == binding["statement_hash"]
+
+    # An explicit Lean-elaborated oracle statement is normalized and hashed.
+    oracle_binding = build_statement_binding(
+        expression, node, lean_code, "Real", free_vars, [],
+        lean_elaborated_statement="  (x : ℝ) / y\n  > (0 : ℝ)  ",
+    )
+    assert oracle_binding["lean_elaborated_statement"] == (
+        "(x : ℝ) / y > (0 : ℝ)"
+    )
+    assert oracle_binding["lean_elaborated_statement_hash"] == hashlib.sha256(
+        "(x : ℝ) / y > (0 : ℝ)".encode("utf-8")
+    ).hexdigest()
+    assert oracle_binding["statement_hash"] == binding["statement_hash"]
 
 
 def test_two_different_statements_have_distinct_statement_hashes():
@@ -294,6 +353,7 @@ def test_forbidden_source_tokens_fail_closed_in_final_run_gate(
     pipeline = _pipeline(tmp_path)
     lean_code = f"theorem qed_goal : 0 = 0 := by\n  {token}\n"
     result = _bound_success_result("0 = 0", lean_code)
+    _patch_oracle(monkeypatch, pipeline)
     monkeypatch.setattr(
         pipeline, "execute_tactic_loop",
         lambda *args, **kwargs: dict(result),
@@ -316,10 +376,15 @@ def test_allowlisted_axioms_are_accepted_by_the_report_validator() -> None:
     assert (ok, reason) == (True, "")
 
 
-def _bound_success_result(expression: str, lean_code: str) -> dict:
+def _bound_success_result(
+    expression: str,
+    lean_code: str,
+    lean_elaborated_statement: str = "0 = 0",
+) -> dict:
     node, free_vars = _parse(expression)
     binding = build_statement_binding(
         expression, node, lean_code, "Nat", free_vars, [],
+        lean_elaborated_statement=lean_elaborated_statement,
     )
     return {
         "success": True,
@@ -359,6 +424,7 @@ def test_final_run_gate_rejects_proof_source_hash_mismatch(
     tampered_hash = hashlib.sha256((lean_code + "\n").encode("utf-8")).hexdigest()
     assert tampered_hash != hashlib.sha256(lean_code.encode("utf-8")).hexdigest()
     result["proof_sha256"] = tampered_hash
+    _patch_oracle(monkeypatch, pipeline)
     monkeypatch.setattr(
         pipeline, "execute_tactic_loop",
         lambda *args, **kwargs: dict(result),
@@ -380,6 +446,7 @@ def test_final_run_gate_accepts_consistent_binding_control(
     pipeline = _pipeline(tmp_path)
     lean_code = "theorem qed_goal : 0 = 0 := by\n  rfl\n"
     result = _bound_success_result("0 = 0", lean_code)
+    oracle_calls = _patch_oracle(monkeypatch, pipeline)
     monkeypatch.setattr(
         pipeline, "execute_tactic_loop",
         lambda *args, **kwargs: dict(result),
@@ -388,11 +455,209 @@ def test_final_run_gate_accepts_consistent_binding_control(
     final = pipeline.run("0 = 0")
 
     assert final["success"] is True
+    assert len(oracle_calls) == 1
+    assert oracle_calls[0][1] == "qed_goal"
     assert final["proof_sha256"] == hashlib.sha256(
         lean_code.encode("utf-8")
     ).hexdigest()
+    assert final["binders"] == ""
+    assert final["generated_statement"] == "0 = 0"
+    assert final["positivity_assumptions"] == []
+    assert final["input_ast_hash"] == hashlib.sha256(
+        canonical_form(_parse("0 = 0")[0]).encode("utf-8")
+    ).hexdigest()
+    assert final["lean_elaborated_statement"] == "0 = 0"
+    assert final["lean_elaborated_statement_hash"] == hashlib.sha256(
+        b"0 = 0"
+    ).hexdigest()
+    trace = json.loads((tmp_path / "traces.json").read_text(encoding="utf-8"))
+    for field in _BINDING_FIELDS:
+        assert field in final
+        assert trace[field] == final[field]
     artifact = tmp_path / "output.lean"
     assert artifact.read_text(encoding="utf-8") == lean_code
+
+
+@pytest.mark.parametrize(
+    "tamper",
+    ["oracle_hash", "oracle_statement", "binders", "input_ast_hash"],
+)
+def test_final_run_gate_rejects_tampered_new_binding_fields(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    tamper: str,
+) -> None:
+    pipeline = _pipeline(tmp_path)
+    lean_code = "theorem qed_goal : 0 = 0 := by\n  rfl\n"
+    result = _bound_success_result("0 = 0", lean_code)
+    if tamper == "oracle_hash":
+        result["lean_elaborated_statement_hash"] = hashlib.sha256(
+            b"1 = 1"
+        ).hexdigest()
+    elif tamper == "oracle_statement":
+        result["lean_elaborated_statement"] = "1 = 1"
+        result["lean_elaborated_statement_hash"] = hashlib.sha256(
+            b"1 = 1"
+        ).hexdigest()
+    elif tamper == "binders":
+        result["binders"] = "(x : Nat)"
+    elif tamper == "input_ast_hash":
+        result["input_ast_hash"] = hashlib.sha256(b"tampered").hexdigest()
+    _patch_oracle(monkeypatch, pipeline)
+    monkeypatch.setattr(
+        pipeline, "execute_tactic_loop",
+        lambda *args, **kwargs: dict(result),
+    )
+
+    final = pipeline.run("0 = 0")
+
+    assert final["success"] is False
+    assert final["lean_code"] == ""
+    assert "final gate rejected" in final["error"]
+    for field in _BINDING_FIELDS:
+        assert field not in final
+    assert not (tmp_path / "output.lean").exists()
+
+
+def _oracle_goal_file(tmp_path: Path) -> Path:
+    goal = tmp_path / "goal.lean"
+    goal.write_text(
+        "theorem qed_goal : 0 = 0 := by\n  rfl\n\n", encoding="utf-8",
+    )
+    return goal
+
+
+def test_oracle_helper_strips_ansi_writes_oracle_and_cleans_up(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    pipeline = _pipeline(tmp_path)
+    goal = _oracle_goal_file(tmp_path)
+    oracle_path = str(goal) + ".oracle.lean"
+    seen: dict = {}
+
+    def fake_run(cmd, **kwargs):
+        seen["cmd"] = cmd
+        seen["kwargs"] = kwargs
+        with open(oracle_path, encoding="utf-8") as fh:
+            seen["oracle_text"] = fh.read()
+        return _fake_lean_result(
+            stdout="\x1b[1minfo:\x1b[0m \x1b[32mqed_goal\x1b[0m : 0 = 0\n",
+        )
+
+    monkeypatch.setattr(agentic_pipeline.subprocess, "run", fake_run)
+
+    ok, reason, report = pipeline._lean_elaborated_statement_oracle(
+        str(goal), "qed_goal",
+    )
+
+    assert (ok, reason) == (True, "")
+    assert report == {
+        "statement": "0 = 0",
+        "statement_hash": hashlib.sha256(b"0 = 0").hexdigest(),
+    }
+    assert seen["oracle_text"] == (
+        goal.read_text(encoding="utf-8").rstrip()
+        + "\n\n#check @qed_goal\n"
+    )
+    assert oracle_path in [str(part) for part in seen["cmd"]]
+    assert seen["kwargs"]["capture_output"] is True
+    assert seen["kwargs"]["timeout"] == pipeline.lean_compile_timeout
+    assert seen["kwargs"]["env"] == pipeline._compile_env()
+    assert not Path(oracle_path).exists()
+
+
+def test_oracle_helper_normalizes_whitespace_and_hashes_normalized_value(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    pipeline = _pipeline(tmp_path)
+    goal = _oracle_goal_file(tmp_path)
+    raw_statement = "0    =\t0"
+    monkeypatch.setattr(
+        agentic_pipeline.subprocess, "run",
+        lambda *args, **kwargs: _fake_lean_result(
+            stdout=f"qed_goal : {raw_statement}   \n",
+        ),
+    )
+
+    ok, reason, report = pipeline._lean_elaborated_statement_oracle(
+        str(goal), "qed_goal",
+    )
+
+    assert (ok, reason) == (True, "")
+    assert report is not None
+    assert report["statement"] == "0 = 0"
+    assert report["statement_hash"] == hashlib.sha256(b"0 = 0").hexdigest()
+    assert report["statement_hash"] != hashlib.sha256(
+        raw_statement.encode("utf-8")
+    ).hexdigest()
+    assert not Path(str(goal) + ".oracle.lean").exists()
+
+
+@pytest.mark.parametrize(
+    ("fake_result", "expected_reason"),
+    [
+        (_fake_lean_result(returncode=1, stdout="qed_goal : 0 = 0\n"),
+         "did not compile"),
+        (_fake_lean_result(stdout=""), "no #check line"),
+        (_fake_lean_result(stdout="other_goal : 0 = 0\n"), "no #check line"),
+        (_fake_lean_result(stdout="qed_goal : 0 = 0\nqed_goal : 1 = 1\n"),
+         "ambiguous"),
+        (_fake_lean_result(stdout="qed_goal :   \n"),
+         "empty elaborated statement"),
+    ],
+)
+def test_oracle_helper_fail_closed_cases(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    fake_result,
+    expected_reason: str,
+) -> None:
+    pipeline = _pipeline(tmp_path)
+    goal = _oracle_goal_file(tmp_path)
+    monkeypatch.setattr(
+        agentic_pipeline.subprocess, "run",
+        lambda *args, **kwargs: fake_result,
+    )
+
+    ok, reason, report = pipeline._lean_elaborated_statement_oracle(
+        str(goal), "qed_goal",
+    )
+
+    assert ok is False
+    assert report is None
+    assert expected_reason in reason
+    assert not Path(str(goal) + ".oracle.lean").exists()
+
+
+def test_oracle_helper_fails_closed_on_timeout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    pipeline = _pipeline(tmp_path)
+    goal = _oracle_goal_file(tmp_path)
+
+    def _timeout(*args, **kwargs):
+        raise agentic_pipeline.subprocess.TimeoutExpired(
+            cmd="lean", timeout=pipeline.lean_compile_timeout,
+        )
+
+    monkeypatch.setattr(agentic_pipeline.subprocess, "run", _timeout)
+
+    ok, reason, report = pipeline._lean_elaborated_statement_oracle(
+        str(goal), "qed_goal",
+    )
+
+    assert ok is False
+    assert report is None
+    assert "timed out" in reason
+    assert not Path(str(goal) + ".oracle.lean").exists()
+
+
+def test_build_statement_binding_fails_closed_without_theorem_header() -> None:
+    node, free_vars = _parse("0 = 0")
+    with pytest.raises(ValueError):
+        build_statement_binding(
+            "0 = 0", node, "def helper := 1\n", "Nat", free_vars, [],
+        )
 
 
 def test_minimal_real_run_reports_binding_and_clean_axiom_report(tmp_path: Path) -> None:
@@ -416,6 +681,17 @@ def test_minimal_real_run_reports_binding_and_clean_axiom_report(tmp_path: Path)
     assert result["free_vars"] == free_vars
     assert isinstance(result["inferred_type"], str) and result["inferred_type"]
     assert isinstance(result["denominator_assumptions"], list)
+    assert isinstance(result["positivity_assumptions"], list)
+    assert result["binders"] == ""
+    assert result["generated_statement"] == "0 = 0"
+    assert result["input_ast_hash"] == hashlib.sha256(
+        canonical_form(node).encode("utf-8")
+    ).hexdigest()
+    assert isinstance(result["lean_elaborated_statement"], str)
+    assert result["lean_elaborated_statement"]
+    assert result["lean_elaborated_statement_hash"] == hashlib.sha256(
+        result["lean_elaborated_statement"].encode("utf-8")
+    ).hexdigest()
 
     proof_source = result["lean_code"]
     assert result["proof_sha256"] == hashlib.sha256(
@@ -436,6 +712,10 @@ def test_minimal_real_run_reports_binding_and_clean_axiom_report(tmp_path: Path)
     assert isinstance(report["raw_line"], str) and report["raw_line"].strip()
     assert "qed_goal" in report["raw_line"]
     assert trace_path.exists()
+    trace = json.loads(trace_path.read_text(encoding="utf-8"))
+    for field in _BINDING_FIELDS:
+        assert field in trace
+        assert trace[field] == result[field]
 
 
 def test_artifact_guard_repository_root_is_the_module_directory():

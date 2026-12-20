@@ -1819,6 +1819,16 @@ def test_agentic_adapter_called_on_failure(monkeypatch: Any) -> None:
     call_count = [0]
 
     def _mock_run(cmd, **kwargs):
+        if any(
+            str(part).endswith('.oracle.lean')
+            for part in (cmd if isinstance(cmd, list) else [])
+        ):
+            call_count[0] += 1
+            return type('Result', (), {
+                'returncode': 0,
+                'stdout': 'qed_goal : 0 = 0\n',
+                'stderr': '',
+            })()
         call_count[0] += 1
         if call_count[0] <= 15:
             # Static tactic attempts: fail with a goal
@@ -1901,6 +1911,11 @@ def test_adapter_repair_e2e_mocked() -> None:
             self.stderr = err
 
     def fake_run(cmd, **kw):
+        if any(
+            str(a).endswith(".oracle.lean")
+            for a in (cmd if isinstance(cmd, list) else [])
+        ):
+            return R(0, "qed_goal : 0 = 0\n", "")
         calls["n"] += 1
         text = ""
         try:
@@ -3109,7 +3124,10 @@ def _fake_lean_run(compile_returncode: int = 0, compile_output: str = "",
     would be untestable.
     """
     def _run(cmd, **kwargs):
-        text = _read_lean(_lean_path_in(cmd))
+        path = _lean_path_in(cmd)
+        if str(path).endswith(".oracle.lean"):
+            return _FakeLeanResult(0, "qed_goal : 0 = 0\n", "")
+        text = _read_lean(path)
         if "#print axioms" in text:
             report = (
                 axioms_report
@@ -3293,6 +3311,8 @@ def test_tactic_loop_rejects_a_proof_whose_file_on_disk_carries_a_sorry(
 
     def _run(cmd, **kwargs):
         path = _lean_path_in(cmd)
+        if str(path).endswith(".oracle.lean"):
+            return _FakeLeanResult(0, "qed_goal : 0 = 0\n", "")
         text = _read_lean(path)
         if "#print axioms" in text:
             return _FakeLeanResult(
@@ -3342,7 +3362,10 @@ def test_adapter_repair_rejects_a_sorry_proof(monkeypatch) -> None:
             return _FakeState()
 
     def _run(cmd, **kwargs):
-        text = _read_lean(_lean_path_in(cmd))
+        path = _lean_path_in(cmd)
+        if str(path).endswith(".oracle.lean"):
+            return _FakeLeanResult(0, "qed_goal : 0 = 0\n", "")
+        text = _read_lean(path)
         if "#print axioms" in text:
             return _FakeLeanResult(
                 0, "'qed_goal' does not depend on any axioms", ""
@@ -3888,7 +3911,10 @@ def test_a_failed_axioms_check_is_recorded_as_a_sorry_leak(monkeypatch) -> None:
     from agentic_pipeline import LeanAgenticPipeline
 
     def _run(cmd, **kwargs):
-        text = _read_lean(_lean_path_in(cmd))
+        path = _lean_path_in(cmd)
+        if str(path).endswith(".oracle.lean"):
+            return _FakeLeanResult(0, "qed_goal : 0 = 0\n", "")
+        text = _read_lean(path)
         if "#print axioms" in text:
             return _FakeLeanResult(
                 0, "'qed_goal' depends on axioms: [sorryAx]", ""
