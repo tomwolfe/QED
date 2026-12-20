@@ -103,6 +103,8 @@ allowed_paths:
   - "test_semantic_binding.py"
   - "test_semantic_closure.py"
   - "test_pipeline.py"
+  - "traces.json"
+  - "output.lean"
   - ".ruff_cache/**"
   - ".pytest_cache/**"
   - ".mypy_cache/**"
