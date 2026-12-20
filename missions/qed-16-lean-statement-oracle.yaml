@@ -84,6 +84,18 @@ mission:
         the final gate and remove binding fields.
       - input_ast_hash changes for two structurally different statements and
         mismatches fail final gate; trace contains all fields on success.
+    IMPORTANT compatibility: existing mocked-Lean tests in test_pipeline.py
+    (e.g. tests monkeypatching subprocess.run or using _fake_lean_run such as
+    test_agentic_adapter_called_on_failure and
+    test_tactic_loop_accepts_a_clean_proof_under_the_same_mock) run without a
+    real Lean binary and will fail when the new Lean oracle subprocess is
+    invoked. Update those mocks/fakes in test_pipeline.py so that when the
+    oracle invocation compiles a file containing `#check @qed_goal` they
+    return deterministic valid stdout like `qed_goal : <elaborated statement>\n`
+    (exit 0), while never weakening or deleting the existing assertions. Run
+    `python3 -m pytest test_pipeline.py test_parser_mutation.py -q -p no:cacheprovider`
+    locally (with PYTHONDONTWRITEBYTECODE=1, restoring output.lean if rewritten)
+    to verify before finishing.
     Update any existing exact-dict binding assertions for the added fields
     without weakening them. Verification runs the real QED semantic/pipeline
     suites in a clean room; do not run long full-suite loops locally beyond
