@@ -1,0 +1,103 @@
+{
+  "mission": {
+    "name": "qed-19a-parser-docstring-tests",
+    "goal": "Add one focused docstring-presence test to test_semantic_closure.py (or\ntest_parser_mutation.py) that kills the parser.py operator-v2 docstring\nstatement_deletion/string_literal survivors. Do NOT run pytest/shell\nlocally; edit carefully and finish promptly. No commits; keep existing\ntests intact.\n\nAdd test (e.g. test_parser_docstrings_present_for_all_documented_objects):\nimport parser; assert parser.__doc__ and parser.__doc__.strip(); then iterate\nthis exact frozen list of 66 TOP-LEVEL documented object names and assert\ngetattr(parser, name).__doc__ is a nonempty non-whitespace string with NO\ntry/except AttributeError and no special-case fallback:\nASTNode, Num, Var, QualifiedApp, Neg, BinOp, Eq, Ne, Lt, Le, Gt, Ge, ODE,\nForall, Exists, Imp, _expand_frac_braces, _expand_braced_scripts,\n_expand_latex_structures, expand_latex_macros,\nnormalize_implicit_multiplication_expression,\n_tokenize_checked, tokenize, _is_identifier_token,\nnormalize_implicit_multiplication, parse_expression, parse_term,\nparse_factor, parse_primary, _parse_side, parse_equation, parse_ode,\nast_to_lean, _unsupported_latex_macro, _unbalanced_delimiter_error,\n_strict_parse_expression_text, parse_statement_strict, is_ode,\ninvolves_derivative, extract_free_variables, contains_op, is_inequality,\nhas_numeric_ops, has_polynomial_structure, has_numeric_literal,\n_is_derivative_head, _is_time_variable, _is_derivative_division,\nis_derivative, find_division_variables, _collect_vars,\nhas_rational_structure, extract_positivity_hypotheses,\nhas_flow_gradient_structure, is_positivity, is_nonneg_product,\nis_linear_conservation, is_matrix_entry_equality,\nis_discrete_step_conservation, parse, ast_to_latex, canonical_form,\n_is_identity, _is_numeric_only, is_numeric_equality, statement_kind.\nAssert failure message includes missing name. Do not assert docs for\nundocumented __init__/__repr__/nested helpers. Add nothing else.\nIMPORTANT: the list must contain exactly these 66 TOP-LEVEL names (do not\ninclude nested helper normalize_implicit_multiplication_expression_split_pair;\nit is not module-level and must not be special-cased). Use direct\ngetattr(parser, name).__doc__ assertions for every name; no try/except\nfallback. Write the list with one name per line and count 66 entries.\n"
+  },
+  "name": "qed-19a-parser-docstring-tests",
+  "goal": "Add one focused docstring-presence test to test_semantic_closure.py (or\ntest_parser_mutation.py) that kills the parser.py operator-v2 docstring\nstatement_deletion/string_literal survivors. Do NOT run pytest/shell\nlocally; edit carefully and finish promptly. No commits; keep existing\ntests intact.\n\nAdd test (e.g. test_parser_docstrings_present_for_all_documented_objects):\nimport parser; assert parser.__doc__ and parser.__doc__.strip(); then iterate\nthis exact frozen list of 66 TOP-LEVEL documented object names and assert\ngetattr(parser, name).__doc__ is a nonempty non-whitespace string with NO\ntry/except AttributeError and no special-case fallback:\nASTNode, Num, Var, QualifiedApp, Neg, BinOp, Eq, Ne, Lt, Le, Gt, Ge, ODE,\nForall, Exists, Imp, _expand_frac_braces, _expand_braced_scripts,\n_expand_latex_structures, expand_latex_macros,\nnormalize_implicit_multiplication_expression,\n_tokenize_checked, tokenize, _is_identifier_token,\nnormalize_implicit_multiplication, parse_expression, parse_term,\nparse_factor, parse_primary, _parse_side, parse_equation, parse_ode,\nast_to_lean, _unsupported_latex_macro, _unbalanced_delimiter_error,\n_strict_parse_expression_text, parse_statement_strict, is_ode,\ninvolves_derivative, extract_free_variables, contains_op, is_inequality,\nhas_numeric_ops, has_polynomial_structure, has_numeric_literal,\n_is_derivative_head, _is_time_variable, _is_derivative_division,\nis_derivative, find_division_variables, _collect_vars,\nhas_rational_structure, extract_positivity_hypotheses,\nhas_flow_gradient_structure, is_positivity, is_nonneg_product,\nis_linear_conservation, is_matrix_entry_equality,\nis_discrete_step_conservation, parse, ast_to_latex, canonical_form,\n_is_identity, _is_numeric_only, is_numeric_equality, statement_kind.\nAssert failure message includes missing name. Do not assert docs for\nundocumented __init__/__repr__/nested helpers. Add nothing else.\nIMPORTANT: the list must contain exactly these 66 TOP-LEVEL names (do not\ninclude nested helper normalize_implicit_multiplication_expression_split_pair;\nit is not module-level and must not be special-cased). Use direct\ngetattr(parser, name).__doc__ assertions for every name; no try/except\nfallback. Write the list with one name per line and count 66 entries.\n",
+  "context": [],
+  "constraints": [
+    "Only add the docstring-presence test to test_semantic_closure.py; do not run shell commands; no commits; do not weaken tests."
+  ],
+  "verification": {
+    "commands": [
+      "python3 -m py_compile parser.py axiom_audit.py claim_binding.py agentic_pipeline.py artifact_guard.py",
+      "python3 -m pytest test_semantic_closure.py test_parser_mutation.py test_axiom_audit.py -q -p no:cacheprovider",
+      "python3 -m pytest test_semantic_binding.py test_pipeline.py -q -p no:cacheprovider"
+    ],
+    "timeout_seconds": 600,
+    "artifacts": null,
+    "assertions": null,
+    "probes": [
+      {
+        "command": "python3 -m pytest test_semantic_closure.py -q -p no:cacheprovider",
+        "contains": "passed",
+        "matches": null
+      }
+    ],
+    "mutation": null,
+    "clean_room": true,
+    "clean_room_copy": null,
+    "auto_probes": {
+      "enabled": false,
+      "adapter": null,
+      "max_probes": 6,
+      "min_teeth_rate": null,
+      "max_mutants": 10
+    }
+  },
+  "recovery": {
+    "max_attempts": 2,
+    "strategy": "cumulative"
+  },
+  "review": {
+    "enabled": true,
+    "required": true,
+    "adapter": "command",
+    "retry_on_rejection": false,
+    "context": "excerpt",
+    "credibility_probe": null,
+    "reviewers": null,
+    "consensus": "all"
+  },
+  "budget": {
+    "max_wall_seconds": 1200,
+    "max_sends": 6,
+    "max_usage": null
+  },
+  "adapter": "opencode",
+  "required_model": "opencode-go/deepseek-v4.1-flash",
+  "adapters": {
+    "opencode": {
+      "command": [
+        "python3",
+        "scripts/opencode_tty.py",
+        "opencode-go/deepseek-v4.1-flash",
+        "{prompt}"
+      ],
+      "env": {
+        "OPENCODE_MODEL": "opencode-go/deepseek-v4.1-flash",
+        "OPENCODE_TTY_TIMEOUT": "600"
+      },
+      "timeout_seconds": 600
+    },
+    "command": {
+      "command": [
+        "python3",
+        "scripts/opencode_tty.py",
+        "opencode-go/deepseek-v4.1-flash",
+        "{prompt}"
+      ],
+      "env": {
+        "OPENCODE_MODEL": "opencode-go/deepseek-v4.1-flash",
+        "OPENCODE_TTY_TIMEOUT": "600"
+      },
+      "timeout_seconds": 600
+    }
+  },
+  "allowed_paths": [
+    "test_semantic_closure.py",
+    ".ruff_cache/**",
+    ".pytest_cache/**",
+    ".mypy_cache/**",
+    "**/__pycache__/**"
+  ],
+  "forbidden_paths": [
+    ".git/**",
+    ".tether/**"
+  ],
+  "context_files": [],
+  "git_state_guard": true,
+  "workspace_repos": null,
+  "require_change": true
+}

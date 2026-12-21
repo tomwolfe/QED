@@ -1,0 +1,80 @@
+{
+  "session_id": "058a73a15d6e",
+  "mission_name": "qed-19a-parser-docstring-tests",
+  "adapter": "opencode",
+  "model": "opencode-go/deepseek-v4.1-flash",
+  "status": "success",
+  "started_at": "2026-12-21T03:47:35+00:00",
+  "finished_at": "2026-12-21T03:50:04+00:00",
+  "verification_results": [
+    {
+      "command": "python3 -m py_compile parser.py axiom_audit.py claim_binding.py agentic_pipeline.py artifact_guard.py",
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": "",
+      "timed_out": false,
+      "skipped_dry_run": false,
+      "passed": true
+    },
+    {
+      "command": "python3 -m pytest test_semantic_closure.py test_parser_mutation.py test_axiom_audit.py -q -p no:cacheprovider",
+      "exit_code": 0,
+      "stdout": "........................................................................ [ 45%]\n........................................................................ [ 91%]\n..............                                                           [100%]\n158 passed in 2.75s\n",
+      "stderr": "",
+      "timed_out": false,
+      "skipped_dry_run": false,
+      "passed": true
+    },
+    {
+      "command": "python3 -m pytest test_semantic_binding.py test_pipeline.py -q -p no:cacheprovider",
+      "exit_code": 0,
+      "stdout": "........................................................................ [ 17%]\n........................................................................ [ 35%]\n........................................................................ [ 53%]\n........................................................................ [ 70%]\n........................................................................ [ 88%]\n..............................................                           [100%]\n406 passed in 49.66s\n",
+      "stderr": "",
+      "timed_out": false,
+      "skipped_dry_run": false,
+      "passed": true
+    },
+    {
+      "command": "python3 -m pytest test_semantic_closure.py -q -p no:cacheprovider",
+      "passed": true,
+      "exit_code": 0,
+      "matched": true,
+      "detail": ""
+    }
+  ],
+  "recovery_attempts": [],
+  "changed_files": [
+    "test_semantic_closure.py"
+  ],
+  "sandbox_violations": [],
+  "usage": {
+    "elapsed_seconds": 43.86008562502684,
+    "exit_code": 0
+  },
+  "cumulative_usage": {
+    "elapsed_seconds": 54.59088316603447,
+    "exit_code": 0.0,
+    "wall_seconds": 149.378745,
+    "send_count": 2
+  },
+  "checkpoint_info": {
+    "created": true,
+    "is_git_repo": true,
+    "original_head": "22b533911d642d925f5930c86ecbb470550ae46f",
+    "ref": "refs/tether/checkpoint/058a73a15d6e",
+    "dirty": false,
+    "warning": null
+  },
+  "plan": "$ python3 scripts/opencode_tty.py opencode-go/deepseek-v4.1-flash 'You are asked to produce a short step-by-step plan for the following mission. Do not modify any files yet.\n\nMission:\n# Mission: qed-19a-parser-docstring-tests\nGoal: Add one focused docstring-presence test to test_semantic_closure.py (or\ntest_parser_mutation.py) that kills the parser.py operator-v2 docstring\nstatement_deletion/string_literal survivors. Do NOT run pytest/shell\nlocally; edit carefully and finish promptly. No commits; keep existing\ntests intact.\n\nAdd test (e.g. test_parser_docstrings_present_for_all_documented_objects):\nimport parser; assert parser.__doc__ and parser.__doc__.strip(); then iterate\nthis exact frozen list of 66 TOP-LEVEL documented object names and assert\ngetattr(parser, name).__doc__ is a nonempty non-whitespace string with NO\ntry/except AttributeError and no special-case fallback:\nASTNode, Num, Var, QualifiedApp, Neg, BinOp, Eq, Ne, Lt, Le, Gt, Ge, ODE,\nForall, Exists, Imp, _expand_frac_braces, _expand_braced_scripts,\n_expand_latex_structures, expand_latex_macros,\nnormalize_implicit_multiplication_expression,\n_tokenize_checked, tokenize, _is_identifier_token,\nnormalize_implicit_multiplication, parse_expression, parse_term,\nparse_factor, parse_primary, _parse_side, parse_equation, parse_ode,\nast_to_lean, _unsupported_latex_macro, _unbalanced_delimiter_error,\n_strict_parse_expression_text, parse_statement_strict, is_ode,\ninvolves_derivative, extract_free_variables, contains_op, is_inequality,\nhas_numeric_ops, has_polynomial_structure, has_numeric_literal,\n_is_derivative_head, _is_time_variable, _is_derivative_division,\nis_derivative, find_division_variables, _collect_vars,\nhas_rational_structure, extract_positivity_hypotheses,\nhas_flow_gradient_structure, is_positivity, is_nonneg_product,\nis_linear_conservation, is_matrix_entry_equality,\nis_discrete_step_conservation, parse, ast_to_latex, canonical_form,\n_is_identity, _is_numeric_only, is_numeric_equality, statement_kind.\nA",
+  "next_steps": [
+    "Incomplete previous session(s) detected (no session_end event): 20260827-223828-qed-mutation-strength-8062c8eb, 20260828-084850-qed-docs-truth-audit-6d48191a, 20260828-092901-qed-docs-truth-audit-662db4ec, 20260828-093534-qed-docs-truth-audit-53249916, 20261018-223656-qed-00-toolchain-consistency-f42b5a65, 20261020-001739-qed-04-tactic-policy-31308e53, 20261021-200616-qed-digit-suffixed-identifiers-67335a14, 20261028-225236-qed-02-parser-hardening-3b88a574, 20261028-230448-qed-00-toolchain-consistency-669a647f, 20261028-230616-qed-01-no-sorry-gate-c30bc0ed, 20261028-231301-qed-00-toolchain-consistency-7cb22105, 20261028-231549-qed-00-toolchain-consistency-2b97e34d, 20261028-232918-qed-00-toolchain-consistency-5da0cb2b, 20261029-005051-qed-00-toolchain-consistency-961d28cb; inspect manually or prune old sessions with `tether sessions clean --older-than <duration> --confirm`."
+  ],
+  "audit_dir": "/Users/tom/Documents/apps/QED/.tether/sessions/20261220-204735-qed-19a-parser-docstring-tests-058a73a1",
+  "required_model": "opencode-go/deepseek-v4.1-flash",
+  "review": {
+    "enabled": true,
+    "adapter": "command",
+    "verdict": "approve",
+    "reason": "The test adds only the requested direct docstring-presence assertions over the exact 66 module-level names, with no try/except fallback or nested-helper special case, and the existing test suite passed."
+  }
+}
