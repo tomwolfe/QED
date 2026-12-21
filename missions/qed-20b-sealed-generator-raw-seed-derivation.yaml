@@ -1,0 +1,92 @@
+mission:
+  name: qed-20b-sealed-generator-raw-seed-derivation
+  goal: |
+    Fix the sealing flaw in sealed_holdout_generator.py identified by Tether
+    review of the analogous Tether fault generator: it currently derives all
+    generated parameters from the public committed seed_sha256, so anyone with
+    the repository can regenerate the sealed corpus without the raw seed.
+    Derive all generated randomness from the RAW SEED bytes via HMAC-SHA256
+    (raw seed as key, per-parameter label as message), and use seed_sha256
+    ONLY for commitment verification/output. Do not commit.
+
+    In sealed_holdout_generator.py:
+    - Keep commitment validation and verify_seed fail-closed behavior and
+      seed hash verification identical (sha256 of raw UTF-8 seed must equal
+      committed seed_sha256).
+    - Replace _derive_int/_derive_params (and any other derivation helper)
+      so they take the raw seed (bytes) and derive deterministic values with
+      hmac.new(raw_seed_bytes, label.encode("utf-8"), hashlib.sha256). Never
+      pass seed_sha256/hex digest/commitment values as entropy or seed to any
+      derivation. Same raw seed => byte-identical corpus; different raw seeds
+      => different generated parameters.
+    - Never write or print the raw seed; output still contains only
+      seed_sha256. Keep all schemas, declared 9 shapes, 6 adversarial
+      classes, case counts, CLI, fail-closed errors, and no-network/no-Lean
+      behavior unchanged.
+    - Expose derive_hmac(raw_seed_bytes, label) (or equivalent) so tests can
+      pin it to an HMAC-SHA256 test vector.
+
+    Update test_holdout_generator.py:
+    - Add sealing tests: derive_hmac matches
+      hmac.new(raw_seed.encode(), b"label", hashlib.sha256).digest() for a
+      test vector; corpus generated from a given raw seed differs from output
+      produced when passing its hex digest string as the raw seed (with a
+      temp commitment for that digest string); changing the raw seed (and
+      temp commitment) changes generated corpus parameters; raw seed string
+      is absent from output.
+    - Keep all existing determinism/shape/class/fail-closed tests passing
+      (update internal helper calls in tests as needed without weakening
+      assertions).
+
+constraints:
+  - "Only modify sealed_holdout_generator.py and test_holdout_generator.py."
+  - "Do not commit; never derive randomness from seed_sha256; no raw sealed seed in repo; fail closed."
+
+git_state_guard: true
+sandbox_mode: enforce
+require_change: true
+allowed_paths:
+  - "sealed_holdout_generator.py"
+  - "test_holdout_generator.py"
+  - ".ruff_cache/**"
+  - ".pytest_cache/**"
+  - ".mypy_cache/**"
+  - "**/__pycache__/**"
+forbidden_paths: [".git/**", ".tether/**"]
+verification:
+  clean_room: true
+  commands:
+    - "python3 -m py_compile parser.py axiom_audit.py claim_binding.py agentic_pipeline.py artifact_guard.py sealed_holdout_generator.py"
+    - "python3 -m pytest test_holdout_generator.py -q -p no:cacheprovider"
+    - "python3 -m pytest test_semantic_closure.py test_parser_mutation.py test_axiom_audit.py test_semantic_binding.py test_pipeline.py -q -p no:cacheprovider"
+  probes:
+    - command: "python3 -m pytest test_holdout_generator.py -q -p no:cacheprovider"
+      contains: "passed"
+  timeout_seconds: 900
+  auto_probes:
+    enabled: false
+review:
+  enabled: true
+  required: true
+  adapter: command
+  retry_on_rejection: false
+recovery:
+  max_attempts: 2
+budget:
+  max_wall_seconds: 1200
+  max_sends: 6
+adapter: opencode
+required_model: opencode-go/deepseek-v4.1-flash
+adapters:
+  opencode:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: "600"
+    timeout_seconds: 600
+  command:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: "600"
+    timeout_seconds: 600
