@@ -1,0 +1,11 @@
+{
+  "schema": "equivalent-mutant-registry/v1",
+  "entries": [
+    {
+      "file": "parser.py",
+      "site": "1378:55",
+      "operator": "string_literal",
+      "equivalence_argument": "In result['relation'] = rel_map.get(type(eq), '='), the default '=' argument is never reached: Eq nodes take the preceding isinstance(eq, Eq) branch that sets relation to '=' before rel_map is used, and every non-Eq node accepted by the assert (Ne, Lt, Le, Gt, Ge) has an entry in rel_map, so all inputs reaching rel_map.get are lookup hits and changing the default string literal cannot change parse() output."
+    }
+  ]
+}

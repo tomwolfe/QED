@@ -27,6 +27,7 @@ from parser import (
     canonical_form,
     extract_positivity_hypotheses,
     has_rational_structure,
+    parse,
     parse_equation,
     parse_ode,
     parse_statement_strict,
@@ -53,6 +54,23 @@ def _assert_fail_closed(expression, expected_substring):
         f"error for {expression!r} was {error!r}, expected "
         f"{expected_substring!r}"
     )
+
+
+_PARSE_RESULT_KEYS = {
+    "type",
+    "left",
+    "right",
+    "relation",
+    "ode",
+    "free_variables",
+    "normalized",
+}
+
+
+def _assert_parse_result_shape(result):
+    assert set(result) == _PARSE_RESULT_KEYS
+    assert isinstance(result["free_variables"], list)
+    assert isinstance(result["normalized"], str)
 
 
 def test_declared_macro_vocabulary_is_exact():
@@ -488,3 +506,99 @@ def test_parser_docstrings_present_for_all_documented_objects():
         assert isinstance(docstring, str) and docstring.strip(), (
             f"missing docstring for parser.{name}"
         )
+
+
+def test_parse_expression_reports_default_result_fields():
+    cases = [
+        ("x", ["x"], "x"),
+        ("2 + 3", [], "2 + 3"),
+        ("  x  ", ["x"], "x"),
+    ]
+    for expression, expected_free, expected_normalized in cases:
+        result = parse(expression)
+        _assert_parse_result_shape(result)
+        assert result["type"] == "expression"
+        assert result["left"] is None
+        assert result["right"] is None
+        assert result["relation"] is None
+        assert result["ode"] is None
+        assert result["free_variables"] == expected_free
+        assert result["normalized"] == expected_normalized
+
+
+def test_parse_equation_reports_equation_fields():
+    result = parse("x + 1 = 2")
+    _assert_parse_result_shape(result)
+    assert result["type"] == "equation"
+    assert result["relation"] == "="
+    assert result["left"] is not None
+    assert result["right"] is not None
+    assert repr(result["left"]) == "BinOp(Var('x'), '+', Num(1))"
+    assert repr(result["right"]) == "Num(2)"
+    assert ast_to_lean(result["left"]) == "(x + 1)"
+    assert ast_to_lean(result["right"]) == "2"
+    assert result["ode"] is None
+    assert result["free_variables"] == ["x"]
+    assert result["normalized"] == "x + 1 = 2"
+
+
+def test_parse_inequalities_report_type_relation_and_operands():
+    cases = [
+        ("x != y", "!="),
+        ("x < y", "<"),
+        ("x <= y", "<="),
+        ("x > y", ">"),
+        ("x >= y", ">="),
+    ]
+    for expression, expected_relation in cases:
+        result = parse(expression)
+        _assert_parse_result_shape(result)
+        assert result["type"] == "inequality"
+        assert result["relation"] == expected_relation
+        assert result["left"] is not None
+        assert result["right"] is not None
+        assert repr(result["left"]) == "Var('x')"
+        assert repr(result["right"]) == "Var('y')"
+        assert result["ode"] is None
+        assert result["free_variables"] == ["x", "y"]
+        assert result["normalized"] == expression
+
+
+def test_parse_fallback_classifies_malformed_inequalities():
+    cases = [
+        ("x != ", "!="),
+        ("x >= ", ">="),
+        ("x <= ", "<="),
+        ("x < ", "<"),
+        ("x > ", ">"),
+    ]
+    for expression, expected_relation in cases:
+        result = parse(expression)
+        _assert_parse_result_shape(result)
+        assert result["type"] == "inequality"
+        assert result["relation"] == expected_relation
+        assert result["left"] is None
+        assert result["right"] is None
+        assert result["ode"] is None
+        assert result["free_variables"] == ["x"]
+        assert result["normalized"] == expression.strip()
+
+
+def test_parse_ode_reports_ode_fields_and_normalized_statement():
+    result = parse("dA/dt = 2 * A")
+    _assert_parse_result_shape(result)
+    assert result["type"] == "ode"
+    assert isinstance(result["ode"], ODE)
+    assert repr(result["ode"]) == "ODE('A', BinOp(Num(2), '*', Var('A')))"
+    assert result["relation"] == "="
+    assert result["free_variables"] == ["A"]
+    assert result["normalized"] == "dA/dt = 2 * A"
+
+    edge = parse("d _x/dt = 2 * A")
+    _assert_parse_result_shape(edge)
+    assert edge["type"] == "ode"
+    assert isinstance(edge["ode"], ODE)
+    assert edge["ode"].var == "_x"
+    assert edge["relation"] == "="
+    assert edge["free_variables"] == ["A"]
+    assert edge["normalized"] == "d _x/dt = 2 * A"
