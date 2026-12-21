@@ -25,6 +25,7 @@ from parser import (
     Var,
     ast_to_lean,
     canonical_form,
+    expand_latex_macros,
     extract_positivity_hypotheses,
     has_rational_structure,
     parse,
@@ -127,6 +128,64 @@ def test_unknown_and_longer_backslash_macros_fail_closed():
     ]
     for source, expected in cases:
         _assert_fail_closed(source, expected)
+
+
+def test_expand_latex_macros_preserves_longer_control_word_boundaries():
+    cases = [
+        r"a \cdotp b",
+        r"a \timesx b",
+        r"a \divx b",
+        r"a \leftfoo b",
+        r"a \rightfoo b",
+        r"a \ltfoo b",
+        r"a \gtfoo b",
+        r"a \leqfoo b",
+        r"a \geqfoo b",
+        r"a \lefoo b",
+        r"a \gefoo b",
+        r"a \neqfoo b",
+        r"a \nefoo b",
+        r"\dfracfoo{a}{b}",
+        r"\tfracfoo{a}{b}",
+    ]
+    for source in cases:
+        assert expand_latex_macros(source) == source
+
+
+def test_expand_latex_macros_expands_declared_control_words():
+    cases = {
+        r"\left(a+b\right)": "(a+b)",
+        r"a \cdot b": "a * b",
+        r"a \times b": "a * b",
+        r"a \div b": "a / b",
+        r"a \lt b": "a < b",
+        r"a \gt b": "a > b",
+        r"a \leq b": "a <= b",
+        r"a \le b": "a <= b",
+        r"a \geq b": "a >= b",
+        r"a \ge b": "a >= b",
+        r"a \neq b": "a != b",
+        r"a \ne b": "a != b",
+    }
+    for source, expected in cases.items():
+        assert expand_latex_macros(source) == expected
+
+
+def test_expand_latex_macros_dfrac_and_tfrac_match_frac():
+    expected = expand_latex_macros(r"\frac{a}{b}")
+    assert expected == "((a) / (b))"
+    assert expand_latex_macros(r"\dfrac{a}{b}") == expected
+    assert expand_latex_macros(r"\tfrac{a}{b}") == expected
+
+
+def test_expand_latex_macros_spacing_macros():
+    assert expand_latex_macros(r"a\,b\;c\!d\ e") == "a b c d e"
+
+
+def test_expand_latex_macros_typographic_unicode_operators():
+    assert expand_latex_macros("a × b ÷ c ≤ d ≥ e ≠ f − g") == (
+        "a * b / c <= d >= e != f - g"
+    )
 
 
 def test_implicit_multiplication_shapes():
