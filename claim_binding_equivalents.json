@@ -36,6 +36,18 @@
       "site": "171:26",
       "operator": "swap_operands",
       "equivalence_argument": "Swapping the elements of candidates = [Path.cwd() / src_path, src_path] only reorders the list; matched = any(c.resolve() == target for c in candidates) is order-independent and evaluates the same two resolved paths, so the resulting match decision is identical."
+    },
+    {
+      "file": "claim_binding.py",
+      "site": "93:19",
+      "operator": "swap_operands",
+      "equivalence_argument": "The nested additions in mid = (lo + hi + 1) // 2 at this AST start site are commutations of integer addition: swapping lo + hi to hi + lo and swapping (lo + hi) + 1 to 1 + (lo + hi) both yield exactly the same integer sum before floor division by 2, so the computed mid is identical."
+    },
+    {
+      "file": "claim_binding.py",
+      "site": "93:29",
+      "operator": "constant_perturbation",
+      "equivalence_argument": "Changing (lo + hi + 1) // 2 to (lo + hi + 2) // 2 is an upper-mid binary search over the monotone line_starts array: any midpoint strictly inside or at the upper bound still converges to the unique greatest index with line_starts[idx] <= offset, giving the same line_of result for all nonnegative offsets."
     }
   ]
 }
