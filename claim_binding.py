@@ -28,7 +28,6 @@ _DECL_RE = re.compile(
 )
 _NAMESPACE_RE = re.compile(r"^[ \t]*namespace[ \t]+([A-Za-z_][A-Za-z0-9_'.]*)[ \t]*$")
 _END_RE = re.compile(r"^[ \t]*end(?:[ \t]+([A-Za-z_][A-Za-z0-9_'.]*))?[ \t]*$")
-_SECTION_RE = re.compile(r"^[ \t]*(?:section|noncomputable section|open[ \t]+.*)[ \t]*$")
 
 
 def strip_comments(text: str) -> str:

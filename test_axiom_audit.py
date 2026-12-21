@@ -330,6 +330,190 @@ def test_claim_binding_claims_for_source_filtering_paths_and_errors(tmp_path, mo
             [{"claim_id": "M", "source": "QED/Export.lean"}], lean)
 
 
+def test_claim_binding_strip_comments_multiline_block_and_line_comments() -> None:
+    from claim_binding import strip_comments
+    src = (
+        "first -- tail\n"
+        "/- one\n"
+        "two\n"
+        "three\n"
+        "four -/\n"
+        "last\n"
+    )
+    out = strip_comments(src)
+    assert out.count("\n") == src.count("\n") == 6
+    assert len(out.splitlines()) == len(src.splitlines()) == 6
+    assert out.splitlines()[0] == "first "
+    assert out.splitlines()[-1] == "last"
+    assert "one" not in out and "tail" not in out
+
+
+def test_claim_binding_namespace_map_dotted_end_and_bare_pop() -> None:
+    from claim_binding import _namespace_map
+    src = (
+        "namespace A.B\n"
+        "theorem in_ab : 1 = 1 := by rfl\n"
+        "end A\n"
+        "theorem out_ab : 1 = 1 := by rfl\n"
+        "namespace C.D\n"
+        "theorem in_cd : 1 = 1 := by rfl\n"
+        "end D\n"
+        "theorem in_c : 1 = 1 := by rfl\n"
+        "end\n"
+        "theorem out_c : 1 = 1 := by rfl\n"
+        "namespace E\n"
+        "theorem in_e : 1 = 1 := by rfl\n"
+        "end E\n"
+        "theorem out_e : 1 = 1 := by rfl\n"
+    )
+    stacks = _namespace_map(src)
+    assert stacks[1] == ("A", "B")
+    assert stacks[2] == ("A", "B")
+    assert stacks[3] == ()
+    assert stacks[5] == ("C", "D")
+    assert stacks[6] == ("C", "D")
+    assert stacks[7] == ("C",)
+    assert stacks[8] == ("C",)
+    assert stacks[9] == ()
+    assert stacks[11] == ("E",)
+    assert stacks[12] == ("E",)
+    assert stacks[13] == ()
+
+
+def test_claim_binding_normalize_statement_whitespace() -> None:
+    from claim_binding import normalize_statement
+    assert normalize_statement(
+        " \t theorem  foo :\n\n\t1  =  1\t:= by rfl \n"
+    ) == "theorem foo : 1 = 1 := by rfl"
+    assert normalize_statement("\n\r\t a \t b \n") == "a b"
+    assert normalize_statement(" \t\n ") == ""
+
+
+def test_claim_binding_discover_statements_edge_cases() -> None:
+    from claim_binding import discover_statements, statement_hash
+    src = (
+        "theorem first : 0 = 0 := by rfl\n"          # line 1
+        "\n"
+        "\n"
+        "\n"
+        "/- c1\n"
+        "c2\n"
+        "c3 -/\n"
+        "lemma second : 1 = 1 := by rfl\n"            # line 8
+        "namespace Outer.Inner\n"
+        "theorem InnerX : 2 = 2 := by rfl\n"          # line 10
+        "theorem Inner : 3 = 3 := by rfl\n"           # line 11
+        "theorem Inner.raw : 4 = 4 := by rfl\n"       # line 12
+        "end Outer.Inner\n"
+        "theorem Outer.qual : 5 = 5 := by rfl\n"      # line 14
+        "theorem dup : 6 = 6 := by rfl\n"             # line 15
+        "theorem dup : 7 = 7 := by rfl\n"             # line 16
+        "theorem no_proof : 8 = 8\n"                  # line 17
+        "lemma eof_decl : 9 = 9\n"                    # line 18
+    )
+    found = discover_statements(src)
+    assert set(found) == {
+        "first", "second", "Outer.Inner.InnerX", "Outer.Inner.Inner",
+        "Inner.raw", "Outer.qual", "dup", "no_proof", "eof_decl",
+    }
+    assert found["first"]["line"] == 1
+    assert found["first"]["kind"] == "theorem"
+    assert found["first"]["statement"] == "theorem first : 0 = 0"
+    assert found["first"]["statement_hash"] == statement_hash(
+        "theorem first : 0 = 0")
+    assert found["second"]["line"] == 8
+    assert found["second"]["kind"] == "lemma"
+    assert found["second"]["statement"] == "lemma second : 1 = 1"
+    assert found["Outer.Inner.InnerX"]["line"] == 10
+    assert found["Outer.Inner.InnerX"]["name"] == "Outer.Inner.InnerX"
+    assert found["Outer.Inner.Inner"]["name"] == "Outer.Inner.Inner"
+    assert found["Inner.raw"]["name"] == "Inner.raw"
+    assert found["Outer.qual"]["name"] == "Outer.qual"
+    assert found["dup"]["line"] == 15
+    assert found["dup"]["statement"] == "theorem dup : 6 = 6"
+    assert found["no_proof"]["line"] == 17
+    assert found["no_proof"]["kind"] == "theorem"
+    assert found["no_proof"]["statement"] == "theorem no_proof : 8 = 8"
+    assert found["eof_decl"]["line"] == 18
+    assert found["eof_decl"]["kind"] == "lemma"
+    assert found["eof_decl"]["statement"] == "lemma eof_decl : 9 = 9"
+
+
+def test_claim_binding_load_claims_uppercase_json_and_value_errors(
+        tmp_path, monkeypatch) -> None:
+    import json
+    import pytest as _pytest
+    import yaml
+    from claim_binding import load_claims
+    upper = tmp_path / "CLAIMS.JSON"
+    payload = [{"claim_id": "J", "theorem": "t"}]
+    upper.write_text(json.dumps({"claims": payload}))
+
+    def _forbid_yaml(*args, **kwargs):
+        raise AssertionError("yaml parser used for JSON suffix")
+
+    monkeypatch.setattr(yaml, "safe_load", _forbid_yaml)
+    assert load_claims(upper) == payload
+
+    array = tmp_path / "array.json"
+    array.write_text("[]")
+    with _pytest.raises(ValueError) as exc_array:
+        load_claims(array)
+    assert "expected a 'claims:' list" in str(exc_array.value)
+
+    missing = tmp_path / "missing.json"
+    missing.write_text(json.dumps({"other": []}))
+    with _pytest.raises(ValueError) as exc_missing:
+        load_claims(missing)
+    assert "expected a 'claims:' list" in str(exc_missing.value)
+
+
+def test_claim_binding_claims_for_source_windows_and_bare_name(
+        tmp_path, monkeypatch) -> None:
+    import pytest as _pytest
+    from claim_binding import claims_for_source
+    lean = tmp_path / "Window.lean"
+    lean.write_text("theorem t : 1 = 1 := by rfl\n")
+    win = claims_for_source(
+        [{"claim_id": "W", "theorem": "w",
+          "source": "QED\\sub\\Window.lean"}],
+        lean,
+    )
+    assert set(win) == {"w"}
+
+    other = tmp_path / "other"
+    other.mkdir()
+    monkeypatch.chdir(other)
+    bare = claims_for_source(
+        [{"claim_id": "B", "theorem": "b", "source": "Window.lean"}],
+        lean,
+    )
+    assert set(bare) == {"b"}
+    assert claims_for_source(
+        [{"claim_id": "B", "theorem": "b", "source": "Window.lean"}],
+        lean,
+        claim_id="OTHER",
+    ) == {}
+    with _pytest.raises(ValueError, match="claim missing theorem"):
+        claims_for_source(
+            [{"claim_id": "M", "source": "QED\\Window.lean"}], lean)
+
+
+def test_claim_binding_docstrings_are_present() -> None:
+    import claim_binding
+    assert claim_binding.__doc__ and claim_binding.__doc__.strip()
+    for name in (
+        "strip_comments",
+        "_namespace_map",
+        "normalize_statement",
+        "discover_statements",
+        "load_claims",
+        "claims_for_source",
+    ):
+        doc = getattr(claim_binding, name).__doc__
+        assert doc and doc.strip()
+
+
 # ---------------------------------------------------------------------------
 # axiom_audit.py helper/CLI coverage (clean mutation hardening).
 # ---------------------------------------------------------------------------
