@@ -32,6 +32,10 @@ mission:
     _is_identity, _is_numeric_only, is_numeric_equality, statement_kind.
     Assert failure message includes missing name. Do not assert docs for
     undocumented __init__/__repr__/nested helpers. Add nothing else.
+    IMPORTANT: the list must contain all 67 names exactly, including
+    normalize_implicit_multiplication_expression_split_pair (a prior attempt
+    omitted this name and was rejected). Write the list with one name per line
+    and count 67 entries before finishing.
 constraints:
   - "Only add the docstring-presence test to test_semantic_closure.py; do not run shell commands; no commits; do not weaken tests."
 
@@ -49,6 +53,7 @@ verification:
   clean_room: true
   commands:
     - "python3 -m py_compile parser.py axiom_audit.py claim_binding.py agentic_pipeline.py artifact_guard.py"
+    - "python3 -c \"t=open('test_semantic_closure.py').read(); assert 'normalize_implicit_multiplication_expression_split_pair' in t; print('LIST NAME OK')\""
     - "python3 -m pytest test_semantic_closure.py test_parser_mutation.py test_axiom_audit.py -q -p no:cacheprovider"
     - "python3 -m pytest test_semantic_binding.py test_pipeline.py -q -p no:cacheprovider"
   probes:
