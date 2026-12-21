@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import hmac
 import json
 import re
 import string
@@ -220,33 +221,43 @@ def verify_seed(
     return digest
 
 
+def derive_hmac(raw_seed_bytes: bytes, label: str) -> bytes:
+    """Derive keyed randomness from the raw seed bytes for a label."""
+    if not isinstance(raw_seed_bytes, bytes) or not raw_seed_bytes:
+        raise HoldoutError("raw seed must be non-empty bytes")
+    if not isinstance(label, str) or not label:
+        raise HoldoutError("malformed derivation label")
+    return hmac.new(
+        raw_seed_bytes, label.encode("utf-8"), hashlib.sha256
+    ).digest()
+
+
 def _derive_int(
-    seed_sha256: str, label: str, low: int, high: int
+    raw_seed_bytes: bytes, label: str, low: int, high: int
 ) -> int:
     if high < low:
         raise HoldoutError("malformed parameter range")
-    payload = f"{seed_sha256}:{label}".encode("utf-8")
-    raw = int.from_bytes(hashlib.sha256(payload).digest()[:8], "big")
+    raw = int.from_bytes(derive_hmac(raw_seed_bytes, label)[:8], "big")
     return low + (raw % (high - low + 1))
 
 
-def _derive_params(seed_sha256: str) -> dict[str, int]:
-    a = _derive_int(seed_sha256, "a", 1, 9)
-    b = _derive_int(seed_sha256, "b", 1, 9)
+def _derive_params(raw_seed_bytes: bytes) -> dict[str, int]:
+    a = _derive_int(raw_seed_bytes, "a", 1, 9)
+    b = _derive_int(raw_seed_bytes, "b", 1, 9)
     if b == a:
         b = 1 + (b % 9)
-    n1 = _derive_int(seed_sha256, "n1", 3, 19)
-    n2 = _derive_int(seed_sha256, "n2", 3, 19)
+    n1 = _derive_int(raw_seed_bytes, "n1", 3, 19)
+    n2 = _derive_int(raw_seed_bytes, "n2", 3, 19)
     if n2 == n1:
         n2 = 3 + ((n2 - 2) % 17)
     return {
         "a": a,
         "b": b,
-        "c": _derive_int(seed_sha256, "c", 2, 12),
-        "k": _derive_int(seed_sha256, "k", 1, 9),
+        "c": _derive_int(raw_seed_bytes, "c", 2, 12),
+        "k": _derive_int(raw_seed_bytes, "k", 1, 9),
         "n1": n1,
         "n2": n2,
-        "m": _derive_int(seed_sha256, "m", 4, 9),
+        "m": _derive_int(raw_seed_bytes, "m", 4, 9),
     }
 
 
@@ -593,7 +604,8 @@ def generate_corpus(
     if not isinstance(generator, str) or generator != DEFAULT_GENERATOR:
         raise HoldoutError(f"unknown generator: {generator!r}")
     seed_sha256 = verify_seed(raw_seed, commitment, generator)
-    params = _derive_params(seed_sha256)
+    raw_seed_bytes = raw_seed.rstrip().encode("utf-8")
+    params = _derive_params(raw_seed_bytes)
     utility_cases = _build_utility_cases(params)
     semantic_cases = _build_semantic_cases(params)
     corpus: dict[str, Any] = {

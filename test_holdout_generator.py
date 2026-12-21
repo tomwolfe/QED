@@ -7,6 +7,7 @@ sealed holdout seed is never read, guessed, or referenced by these tests.
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 from pathlib import Path
 
@@ -298,6 +299,50 @@ def test_unknown_generator_name_fails_closed(tmp_path, test_env):
     )
     assert rc != 0
     assert not out.exists()
+
+
+def test_derive_hmac_matches_hmac_sha256_vector():
+    raw_seed = TEST_SEED
+    label = "label"
+    expected = hmac.new(
+        raw_seed.encode("utf-8"), label.encode("utf-8"), hashlib.sha256
+    ).digest()
+    assert gen.derive_hmac(raw_seed.encode("utf-8"), label) == expected
+    assert gen.derive_hmac(raw_seed.encode("utf-8"), "label") == hmac.new(
+        raw_seed.encode("utf-8"), b"label", hashlib.sha256
+    ).digest()
+
+
+def test_derivation_uses_raw_seed_not_seed_sha256():
+    raw_seed = TEST_SEED
+    digest_as_seed = _sha256(raw_seed)
+    corpus_from_raw = gen.generate_corpus(raw_seed, _entry_for(raw_seed))
+    corpus_from_digest = gen.generate_corpus(
+        digest_as_seed, _entry_for(digest_as_seed)
+    )
+    assert corpus_from_raw["seed_sha256"] == _sha256(raw_seed)
+    assert corpus_from_digest["seed_sha256"] == _sha256(digest_as_seed)
+    assert corpus_from_raw["utility_cases"] != corpus_from_digest["utility_cases"]
+    assert corpus_from_raw["semantic_cases"] != corpus_from_digest["semantic_cases"]
+    raw_params = gen._derive_params(raw_seed.encode("utf-8"))
+    digest_params = gen._derive_params(digest_as_seed.encode("utf-8"))
+    assert raw_params != digest_params
+    assert raw_params != gen._derive_params(_sha256(raw_seed).encode("utf-8"))
+    assert raw_seed not in json.dumps(corpus_from_raw, ensure_ascii=True)
+
+
+def test_changing_raw_seed_changes_derived_parameters():
+    params_a = gen._derive_params(TEST_SEED.encode("utf-8"))
+    params_b = gen._derive_params(TEST_SEED_OTHER.encode("utf-8"))
+    assert params_a != params_b
+    corpus_a = gen.generate_corpus(TEST_SEED, _entry_for(TEST_SEED))
+    corpus_b = gen.generate_corpus(
+        TEST_SEED_OTHER, _entry_for(TEST_SEED_OTHER)
+    )
+    assert corpus_a["utility_cases"] != corpus_b["utility_cases"]
+    assert corpus_a["semantic_cases"] != corpus_b["semantic_cases"]
+    assert TEST_SEED not in json.dumps(corpus_a, ensure_ascii=True)
+    assert TEST_SEED_OTHER not in json.dumps(corpus_b, ensure_ascii=True)
 
 
 def test_committed_holdout_seed_hashes_file_is_valid():
