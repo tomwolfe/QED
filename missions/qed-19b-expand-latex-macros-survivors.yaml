@@ -1,0 +1,88 @@
+mission:
+  name: qed-19b-expand-latex-macros-survivors
+  goal: |
+    Priority (d) qed-19b parser survivor closure, cluster 2: the
+    expand_latex_macros() survivors in parser.py (25 operator-v2 survivors:
+    swap_operands and string_literal in the replacement table/pattern
+    concatenations). Add behavioral tests to test_semantic_closure.py that
+    call the public expand_latex_macros() directly and kill these
+    non-equivalent survivors. Do NOT run pytest/shell locally; edit carefully
+    and finish promptly. No commits. Do not weaken existing tests or touch
+    parser_equivalents.json.
+
+    Required behavioral coverage (make assertions exact for the public
+    expand_latex_macros output; inspect parser.py constants if needed):
+    - Control-word boundary preservation: expand_latex_macros must leave
+      longer/unknown control words unchanged (not partially rewrite a prefix),
+      for EVERY control-word pattern in the table: test inputs such as
+      r"a \cdotp b", r"a \timesx b", r"a \divx b", r"a \leftfoo b",
+      r"a \rightfoo b", r"a \ltfoo b", r"a \gtfoo b", r"a \leqfoo b",
+      r"a \geqfoo b", r"a \lefoo b", r"a \gefoo b", r"a \neqfoo b",
+      r"a \nefoo b", r"\dfracfoo{a}{b}", r"\tfracfoo{a}{b}" and assert the
+      output equals the input (or unchanged expansion with no stray * / < > =
+      prefix replacement). This kills patterns whose boundary lookahead was
+      moved to the front by swap_operands.
+    - Declared control words expand correctly directly:
+      \left(...\right) drops delimiters; \cdot and \times -> '*';
+      \div -> '/'; \lt -> '<'; \gt -> '>'; \leq and \le -> '<=';
+      \geq and \ge -> '>='; \neq and \ne -> '!=' (assert exact mapping via
+      expand_latex_macros on small inputs, or via normalize/parse of the
+      expanded string; direct expand_latex_macros assertions preferred).
+    - \dfrac and \tfrac are rewritten to the same expanded result as \frac
+      (assert expand_latex_macros(r"\dfrac{a}{b}") == expand_latex_macros(
+      r"\frac{a}{b}") and same for \tfrac).
+    - Spacing macros: r"a\,b\;c\!d\ e" expands each of \, \; \! and "\ " to a
+      single space (assert exact result "a b c d e").
+    - Typographic Unicode operators: expand_latex_macros("a × b ÷ c ≤ d ≥ e ≠ f − g")
+      maps ×->*, ÷->/, ≤-><=, ≥->>=, ≠->!=, −->- (assert exact result).
+    Keep test deterministic and fast; no Lean/network.
+
+constraints:
+  - "Only modify test_semantic_closure.py; do not modify parser.py, parser_equivalents.json, or other files; no commits; no weakened tests."
+
+git_state_guard: true
+sandbox_mode: enforce
+require_change: true
+allowed_paths:
+  - "test_semantic_closure.py"
+  - ".ruff_cache/**"
+  - ".pytest_cache/**"
+  - ".mypy_cache/**"
+  - "**/__pycache__/**"
+forbidden_paths: [".git/**", ".tether/**"]
+verification:
+  clean_room: true
+  commands:
+    - "python3 -m py_compile parser.py axiom_audit.py claim_binding.py agentic_pipeline.py artifact_guard.py"
+    - "python3 -m pytest test_semantic_closure.py test_parser_mutation.py test_semantic_binding.py test_axiom_audit.py test_pipeline.py test_claim_binding_termination.py test_parser_termination.py -q -p no:cacheprovider"
+  probes:
+    - command: "python3 -m pytest test_semantic_closure.py -q -p no:cacheprovider"
+      contains: "passed"
+  timeout_seconds: 900
+  auto_probes:
+    enabled: false
+review:
+  enabled: true
+  required: true
+  adapter: command
+  retry_on_rejection: false
+recovery:
+  max_attempts: 2
+budget:
+  max_wall_seconds: 1200
+  max_sends: 6
+adapter: opencode
+required_model: opencode-go/deepseek-v4.1-flash
+adapters:
+  opencode:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: "600"
+    timeout_seconds: 600
+  command:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: "600"
+    timeout_seconds: 600
