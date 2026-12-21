@@ -1,0 +1,321 @@
+"""Tests for the sealed QED holdout corpus generator.
+
+All seeds used here are TEST-ONLY seeds created under ``tmp_path``.  The
+sealed holdout seed is never read, guessed, or referenced by these tests.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from pathlib import Path
+
+import pytest
+
+import parser as qed_parser
+import sealed_holdout_generator as gen
+
+REPO_ROOT = Path(__file__).resolve().parent
+COMMITMENT_PATH = REPO_ROOT / "HOLDOUT_SEED_HASHES.json"
+
+TEST_SEED = "TEST_ONLY_SEED_qed_holdout_7c1e"
+TEST_SEED_OTHER = "TEST_ONLY_SEED_qed_holdout_other_2b9d"
+ALLOWED_ENTRY_KEYS = {
+    "generator",
+    "generator_module",
+    "purpose",
+    "seed_sha256",
+}
+PINNED_SEED_SHA256 = (
+    "c573a3661b71320a851fe57c0ddf4dab77bede92ad3532c62cc145569ac8e7af"
+)
+
+
+def _sha256(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _entry_for(seed: str) -> dict[str, str]:
+    return {
+        "generator": gen.DEFAULT_GENERATOR,
+        "generator_module": gen.GENERATOR_MODULE,
+        "purpose": "test-only holdout commitment",
+        "seed_sha256": _sha256(seed),
+    }
+
+
+def _write_commitment(path: Path, entries: list[dict], **overrides: object) -> Path:
+    data: dict[str, object] = {
+        "schema": gen.COMMITMENT_SCHEMA,
+        "required_model": gen.REQUIRED_MODEL,
+        "seeds": entries,
+    }
+    data.update(overrides)
+    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    return path
+
+
+def _write_seed(path: Path, text: str) -> Path:
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+@pytest.fixture()
+def test_env(tmp_path: Path) -> dict[str, Path | str]:
+    seed_file = _write_seed(tmp_path / "seed.txt", TEST_SEED + "\n")
+    commitment_file = _write_commitment(
+        tmp_path / "commitment.json", [_entry_for(TEST_SEED)]
+    )
+    return {
+        "seed_file": seed_file,
+        "commitment_file": commitment_file,
+        "out": tmp_path / "corpus.json",
+        "seed": TEST_SEED,
+    }
+
+
+def _run_cli(
+    seed_file: Path,
+    out: Path,
+    commitment_file: Path,
+    *extra: str,
+) -> int:
+    return gen.main(
+        [
+            "--seed-file",
+            str(seed_file),
+            "--out",
+            str(out),
+            "--commitment-file",
+            str(commitment_file),
+            *extra,
+        ]
+    )
+
+
+def test_determinism_same_seed_byte_identical(test_env, tmp_path, capsys):
+    out1 = tmp_path / "corpus1.json"
+    out2 = tmp_path / "corpus2.json"
+    assert (
+        _run_cli(
+            test_env["seed_file"],
+            out1,
+            test_env["commitment_file"],
+        )
+        == 0
+    )
+    assert capsys.readouterr().out == ""
+    assert (
+        _run_cli(
+            test_env["seed_file"],
+            out2,
+            test_env["commitment_file"],
+        )
+        == 0
+    )
+    assert out1.read_bytes() == out2.read_bytes()
+
+
+def test_different_seed_changes_generated_corpus(tmp_path):
+    seed_a = TEST_SEED
+    seed_b = TEST_SEED_OTHER
+    commitment_a = _entry_for(seed_a)
+    commitment_b = _entry_for(seed_b)
+    corpus_a = gen.generate_corpus(seed_a, commitment_a)
+    corpus_b = gen.generate_corpus(seed_b, commitment_b)
+    assert corpus_a["seed_sha256"] != corpus_b["seed_sha256"]
+    assert corpus_a["utility_cases"] != corpus_b["utility_cases"]
+    assert corpus_a["semantic_cases"] != corpus_b["semantic_cases"]
+
+
+def test_cli_output_has_hash_and_never_raw_seed(test_env, capsys):
+    out = test_env["out"]
+    assert (
+        _run_cli(
+            test_env["seed_file"],
+            out,
+            test_env["commitment_file"],
+        )
+        == 0
+    )
+    captured = capsys.readouterr()
+    text = out.read_text(encoding="utf-8")
+    corpus = json.loads(text)
+    expected_hash = _sha256(TEST_SEED)
+    assert corpus["schema"] == gen.CORPUS_SCHEMA
+    assert corpus["generator"] == gen.DEFAULT_GENERATOR
+    assert corpus["seed_sha256"] == expected_hash
+    assert expected_hash in text
+    assert TEST_SEED not in text
+    assert TEST_SEED not in captured.out
+    assert TEST_SEED not in captured.err
+
+
+def test_utility_coverage_for_all_shapes(test_env):
+    corpus = gen.generate_corpus(TEST_SEED, _entry_for(TEST_SEED))
+    assert corpus["shapes"] == list(gen.SHAPES)
+    assert len(gen.SHAPES) == 9
+    assert list(corpus["utility_cases"]) == list(gen.SHAPES)
+
+    for shape in gen.SHAPES:
+        cases = corpus["utility_cases"][shape]
+        assert len(cases) >= 2
+        assert any(case["expected"]["parses"] for case in cases)
+        for case in cases:
+            assert case["shape"] == shape
+            assert isinstance(case["latex"], str) and case["latex"].strip()
+            assert isinstance(case["hypotheses"], list)
+            node, _free, error = qed_parser.parse_statement_strict(case["latex"])
+            parses = error is None and node is not None
+            kind = qed_parser.statement_kind(case["latex"]) if parses else None
+            assert case["expected"] == {
+                "parses": parses,
+                "statement_kind": kind,
+            }
+
+    goal_cases = corpus["utility_cases"]["hypothesis_goal_state"]
+    assert any(case["hypotheses"] for case in goal_cases)
+
+
+def test_semantic_coverage_for_all_adversarial_classes(test_env):
+    corpus = gen.generate_corpus(TEST_SEED, _entry_for(TEST_SEED))
+    semantic_cases = corpus["semantic_cases"]
+    assert isinstance(semantic_cases, list)
+    allowed_shapes = set(gen.SHAPES) | {"adversarial"}
+
+    for class_name in gen.ADVERSARIAL_CLASSES:
+        cases = [c for c in semantic_cases if c["class"] == class_name]
+        assert len(cases) >= 2, class_name
+        for case in cases:
+            assert case["shape"] in allowed_shapes
+            node, _free, error = qed_parser.parse_statement_strict(case["latex"])
+            parses = error is None and node is not None
+            kind = qed_parser.statement_kind(case["latex"]) if parses else None
+            assert case["expected"]["parses"] is parses
+            assert case["expected"]["statement_kind"] == kind
+            assert isinstance(case["expected"]["must_fail_closed"], bool)
+
+    unknown_macro_cases = [
+        c
+        for c in semantic_cases
+        if c["class"] == "unknown_macro_fail_closed"
+    ]
+    assert len(unknown_macro_cases) >= 2
+    for case in unknown_macro_cases:
+        assert case["expected"]["parses"] is False
+        assert case["expected"]["statement_kind"] is None
+        assert case["expected"]["must_fail_closed"] is True
+        for declared in qed_parser.SUPPORTED_MACROS:
+            assert declared not in case["latex"]
+
+    by_class = {name: [] for name in gen.ADVERSARIAL_CLASSES}
+    for case in semantic_cases:
+        by_class[case["class"]].append(case["latex"])
+
+    assert any("A_1" in latex for latex in by_class["digit_suffixed_identifier"])
+    assert any("Q10" in latex for latex in by_class["digit_suffixed_identifier"])
+    implicit = by_class["implicit_multiplication"]
+    assert any("2ab" in latex for latex in implicit)
+    assert any("x / y = z" in latex for latex in by_class["symbolic_denominator"])
+    nat = by_class["nat_truncation"]
+    assert any("-1 + 1 = 0" in latex for latex in nat)
+    assert any("x / 2 = y" in latex for latex in nat)
+
+
+@pytest.mark.parametrize(
+    "failure_kind",
+    [
+        "missing_seed",
+        "empty_seed",
+        "wrong_seed",
+        "malformed_commitment",
+        "wrong_schema",
+        "bad_hex_hash",
+        "duplicate_generator",
+        "unknown_generator_entry",
+    ],
+)
+def test_fail_closed_cases_write_no_output(tmp_path, capsys, failure_kind):
+    seed_file = _write_seed(tmp_path / "seed.txt", TEST_SEED + "\n")
+    commitment_file = _write_commitment(
+        tmp_path / "commitment.json", [_entry_for(TEST_SEED)]
+    )
+    out = tmp_path / "should_not_exist.json"
+    extra: tuple[str, ...] = ()
+
+    if failure_kind == "missing_seed":
+        seed_file = tmp_path / "does_not_exist.txt"
+    elif failure_kind == "empty_seed":
+        seed_file = _write_seed(tmp_path / "empty_seed.txt", " \n\t\n")
+    elif failure_kind == "wrong_seed":
+        seed_file = _write_seed(tmp_path / "wrong_seed.txt", TEST_SEED_OTHER)
+    elif failure_kind == "malformed_commitment":
+        commitment_file = tmp_path / "malformed.json"
+        commitment_file.write_text("{not valid json", encoding="utf-8")
+    elif failure_kind == "wrong_schema":
+        commitment_file = _write_commitment(
+            tmp_path / "wrong_schema.json",
+            [_entry_for(TEST_SEED)],
+            schema="qed-sealed-holdout-seed-hashes/v0",
+        )
+    elif failure_kind == "bad_hex_hash":
+        bad_entry = _entry_for(TEST_SEED)
+        bad_entry["seed_sha256"] = "z" * 64
+        commitment_file = _write_commitment(
+            tmp_path / "bad_hex.json", [bad_entry]
+        )
+    elif failure_kind == "duplicate_generator":
+        commitment_file = _write_commitment(
+            tmp_path / "duplicate.json",
+            [_entry_for(TEST_SEED), _entry_for(TEST_SEED)],
+        )
+    elif failure_kind == "unknown_generator_entry":
+        commitment_file = _write_commitment(
+            tmp_path / "unknown.json",
+            [_entry_for(TEST_SEED)],
+            seeds=[
+                _entry_for(TEST_SEED),
+                {
+                    **_entry_for(TEST_SEED),
+                    "generator": "some_other_generator",
+                },
+            ],
+        )
+
+    rc = _run_cli(seed_file, out, commitment_file, *extra)
+    assert rc != 0
+    assert not out.exists()
+
+
+def test_unknown_generator_name_fails_closed(tmp_path, test_env):
+    out = tmp_path / "unknown_generator_out.json"
+    rc = _run_cli(
+        test_env["seed_file"],
+        out,
+        test_env["commitment_file"],
+        "--generator",
+        "not_a_real_generator",
+    )
+    assert rc != 0
+    assert not out.exists()
+
+
+def test_committed_holdout_seed_hashes_file_is_valid():
+    data = json.loads(COMMITMENT_PATH.read_text(encoding="utf-8"))
+    assert set(data) == {"schema", "required_model", "seeds"}
+    assert data["schema"] == "qed-sealed-holdout-seed-hashes/v1"
+    assert data["required_model"] == "opencode-go/deepseek-v4.1-flash"
+    seeds = data["seeds"]
+    assert isinstance(seeds, list) and len(seeds) == 1
+    entry = seeds[0]
+    assert isinstance(entry, dict)
+    assert set(entry) <= ALLOWED_ENTRY_KEYS
+    assert set(entry) == ALLOWED_ENTRY_KEYS
+    assert entry["generator"] == "qed_semantic_utility_v1"
+    assert entry["generator_module"] == "sealed_holdout_generator.py"
+    assert entry["seed_sha256"] == PINNED_SEED_SHA256
+    assert "seed" not in entry
+    assert "raw_seed" not in entry
+    for value in entry.values():
+        assert isinstance(value, str)
+    assert gen.load_commitment(COMMITMENT_PATH) == entry

@@ -1,0 +1,12 @@
+{
+  "schema": "qed-sealed-holdout-seed-hashes/v1",
+  "required_model": "opencode-go/deepseek-v4.1-flash",
+  "seeds": [
+    {
+      "generator": "qed_semantic_utility_v1",
+      "generator_module": "sealed_holdout_generator.py",
+      "purpose": "sealed QED semantic and per-shape utility holdout corpus; raw seed revealed only at saturation",
+      "seed_sha256": "c573a3661b71320a851fe57c0ddf4dab77bede92ad3532c62cc145569ac8e7af"
+    }
+  ]
+}
