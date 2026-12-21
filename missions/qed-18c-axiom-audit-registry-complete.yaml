@@ -1,0 +1,79 @@
+mission:
+  name: qed-18c-axiom-audit-registry-complete
+  goal: |
+    Complete QED axiom_audit_equivalents.json by adding the 3 remaining
+    technically equivalent survivor keys from the latest operator-v2
+    re-measurement (339/347 killed, 0 timeout, 8 survivors). Do not run
+    shell/pytest locally; edit JSON carefully and finish promptly. No commits.
+
+    Existing registry has 5 entries (145:8 break_return, 147:8 break_return,
+    274:21 string_literal, 278:21 string_literal, 282:8 exception_handler).
+    Add exactly these 3 entries with concrete technical equivalence arguments
+    (preserve existing 5 entries):
+    1. file "axiom_audit.py", site "80:8", operator "swap_operands":
+       argument: reordering the leading optional quote literal and `esc` in
+       `r"['\"]?" + esc + ...` is equivalent under re.search because the match
+       can start after any opening quote (the trailing `['\"]?` consumes the
+       closing quote) and no anchor requires matching the leading quote.
+    2. file "axiom_audit.py", site "80:8", operator "string_literal":
+       argument: removing the leading optional quote literal `r"['\"]?"` from
+       the regex is equivalent under re.search: unanchored search starts at
+       the theorem name after any opening quote, then the trailing optional
+       quote consumes the closing quote before `\s+depends on axioms`.
+    3. file "axiom_audit.py", site "86:22", operator "string_literal":
+       argument: same redundancy for the no-axioms regex: unanchored re.search
+       starts at the name after an opening quote and the trailing optional
+       quote consumes the closing quote before `\s+does not depend on any
+       axioms`.
+    Result must be valid schema equivalent-mutant-registry/v1 with exactly 8
+    entries, each exact file/site/operator/nonempty equivalence_argument, no
+    wildcard chars.
+constraints:
+  - "Only modify axiom_audit_equivalents.json; do not run shell commands; no commits."
+
+git_state_guard: true
+sandbox_mode: enforce
+require_change: true
+allowed_paths:
+  - "axiom_audit_equivalents.json"
+  - ".ruff_cache/**"
+  - ".pytest_cache/**"
+  - ".mypy_cache/**"
+  - "**/__pycache__/**"
+forbidden_paths: [".git/**", ".tether/**"]
+verification:
+  clean_room: true
+  commands:
+    - "python3 -c \"import json,pathlib; d=json.loads(pathlib.Path('axiom_audit_equivalents.json').read_text()); assert d.get('schema')=='equivalent-mutant-registry/v1'; e=d['entries']; assert len(e)==8; keys={(x['file'],x['site'],x['operator']) for x in e}; expected={('axiom_audit.py',s,o) for s,o in [('145:8','break_return'),('147:8','break_return'),('274:21','string_literal'),('278:21','string_literal'),('282:8','exception_handler'),('80:8','swap_operands'),('80:8','string_literal'),('86:22','string_literal')]}; assert keys==expected; assert all(all(isinstance(x.get(k),str) and x.get(k).strip() for k in ('file','site','operator','equivalence_argument')) and not any(w in x['site']+x['operator'] for w in ('*','?','[')) for x in e); print('REGISTRY OK')\""
+    - "python3 -m pytest test_axiom_audit.py test_semantic_closure.py test_semantic_binding.py -q -p no:cacheprovider"
+  probes:
+    - command: "python3 -m pytest test_axiom_audit.py -q -p no:cacheprovider"
+      contains: "passed"
+  timeout_seconds: 600
+  auto_probes:
+    enabled: false
+review:
+  enabled: true
+  required: true
+  adapter: command
+  retry_on_rejection: false
+recovery:
+  max_attempts: 2
+budget:
+  max_wall_seconds: 1200
+  max_sends: 6
+adapter: opencode
+required_model: opencode-go/deepseek-v4.1-flash
+adapters:
+  opencode:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: "600"
+    timeout_seconds: 600
+  command:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: "600"
+    timeout_seconds: 600
