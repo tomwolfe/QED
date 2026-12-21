@@ -6,6 +6,54 @@
       "site": "1378:55",
       "operator": "string_literal",
       "equivalence_argument": "In result['relation'] = rel_map.get(type(eq), '='), the default '=' argument is never reached: Eq nodes take the preceding isinstance(eq, Eq) branch that sets relation to '=' before rel_map is used, and every non-Eq node accepted by the assert (Ne, Lt, Le, Gt, Ge) has an entry in rel_map, so all inputs reaching rel_map.get are lookup hits and changing the default string literal cannot change parse() output."
+    },
+    {
+      "file": "parser.py",
+      "site": "610:28",
+      "operator": "swap_operands",
+      "equivalence_argument": "Swapping the operands of `pos + 1` to `1 + pos` in the numeric-literal return `return (Num(value), pos + 1)` is identical because Python integer addition is commutative and both operands (the integer index `pos` and the integer literal `1`) are side-effect-free, so the returned next-position value is unchanged."
+    },
+    {
+      "file": "parser.py",
+      "site": "613:32",
+      "operator": "swap_operands",
+      "equivalence_argument": "Swapping the operands of the index expression `pos + 1` to `1 + pos` in `next_token = tokens[pos + 1]` is identical because Python integer addition is commutative and both operands are side-effect-free, so the lookup selects the same `tokens` element after a qualified dotted identifier."
+    },
+    {
+      "file": "parser.py",
+      "site": "616:54",
+      "operator": "swap_operands",
+      "equivalence_argument": "Swapping the operands of the argument expression `pos + 1` to `1 + pos` in the recursive call `parse_primary(tokens, pos + 1)` is identical because Python integer addition is commutative and both operands are side-effect-free, so the qualified-application argument is parsed from the same token offset."
+    },
+    {
+      "file": "parser.py",
+      "site": "620:28",
+      "operator": "swap_operands",
+      "equivalence_argument": "Swapping the operands of `pos + 1` to `1 + pos` in the variable return `return (Var(token), pos + 1)` is identical because Python integer addition is commutative and both operands are side-effect-free, so the returned next-position value after a variable token is unchanged."
+    },
+    {
+      "file": "parser.py",
+      "site": "622:11",
+      "operator": "swap_operands",
+      "equivalence_argument": "Swapping the operands of `pos + 1` to `1 + pos` inside the guard `if pos + 1 < len(tokens):` is identical because Python integer addition is commutative and both operands are side-effect-free, so the comparison with `len(tokens)` and the branch taken are unchanged."
+    },
+    {
+      "file": "parser.py",
+      "site": "623:32",
+      "operator": "swap_operands",
+      "equivalence_argument": "Swapping the operands of the index expression `pos + 1` to `1 + pos` in `next_token = tokens[pos + 1]` after the unary-minus guard is identical because Python integer addition is commutative and both operands are side-effect-free, so the inspected next token is the same."
+    },
+    {
+      "file": "parser.py",
+      "site": "625:50",
+      "operator": "swap_operands",
+      "equivalence_argument": "Swapping the operands of the argument expression `pos + 1` to `1 + pos` in the recursive call `parse_primary(tokens, pos + 1)` on the negated-primary branch is identical because Python integer addition is commutative and both operands are side-effect-free, so the negated operand is parsed from the same token offset."
+    },
+    {
+      "file": "parser.py",
+      "site": "628:18",
+      "operator": "swap_operands",
+      "equivalence_argument": "Swapping the operands of `pos + 1` to `1 + pos` in the fail-closed return `return (None, pos + 1)` is identical because Python integer addition is commutative and both operands are side-effect-free, so the returned failure position is unchanged."
     }
   ]
 }

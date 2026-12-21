@@ -31,6 +31,7 @@ from parser import (
     parse,
     parse_equation,
     parse_ode,
+    parse_primary,
     parse_statement_strict,
 )
 
@@ -661,3 +662,84 @@ def test_parse_ode_reports_ode_fields_and_normalized_statement():
     assert edge["relation"] == "="
     assert edge["free_variables"] == ["A"]
     assert edge["normalized"] == "d _x/dt = 2 * A"
+
+
+def test_parse_primary_default_position_and_negative_numeric_tokens():
+    node, pos = parse_primary(["5"])
+    assert isinstance(node, Num)
+    assert node.value == 5
+    assert pos == 1
+
+    node, pos = parse_primary(["x"])
+    assert isinstance(node, Var)
+    assert node.name == "x"
+    assert pos == 1
+
+    node, pos = parse_primary(["-7"], 0)
+    assert isinstance(node, Num)
+    assert node.value == -7
+    assert repr(node) == "Num(-7)"
+    assert pos == 1
+
+    node, free_vars, error = parse_statement_strict("-1 + 1 = 0")
+    assert error is None
+    assert node is not None
+    assert free_vars == []
+    assert ast_to_lean(node) == "((-1) + 1) = 0"
+
+
+def test_parse_primary_qualified_application_and_plain_identifier_boundary():
+    node, pos = parse_primary(["Nat.succ", "0"], 0)
+    assert isinstance(node, QualifiedApp)
+    assert node.func == "Nat.succ"
+    assert isinstance(node.arg, Num)
+    assert node.arg.value == 0
+    assert repr(node) == "QualifiedApp('Nat.succ', Num(0))"
+    assert pos == 2
+
+    node, free_vars, error = parse_statement_strict("Nat.succ 0 = 1")
+    assert error is None
+    assert node is not None
+    assert free_vars == ["Nat.succ"]
+    assert ast_to_lean(node) == "Nat.succ 0 = 1"
+    assert canonical_form(node) == "((Nat.succ 0)=1)"
+
+    node, pos = parse_primary(["x", "0"], 0)
+    assert isinstance(node, Var)
+    assert node.name == "x"
+    assert repr(node) == "Var('x')"
+    assert pos == 1
+
+
+def test_parse_primary_unary_minus_branches_and_consumption():
+    node, pos = parse_primary(["-", "-3"], 0)
+    assert isinstance(node, Neg)
+    assert isinstance(node.expr, Num)
+    assert node.expr.value == -3
+    assert repr(node) == "Neg(Num(-3))"
+    assert pos == 2
+
+    node, pos = parse_primary(["-", "x"], 0)
+    assert isinstance(node, Neg)
+    assert isinstance(node.expr, Var)
+    assert node.expr.name == "x"
+    assert repr(node) == "Neg(Var('x'))"
+    assert pos == 2
+
+    node, pos = parse_primary(["-", "(", "x", ")"], 0)
+    assert isinstance(node, Neg)
+    assert isinstance(node.expr, Var)
+    assert node.expr.name == "x"
+    assert repr(node) == "Neg(Var('x'))"
+    assert pos == 4
+
+    node, pos = parse_primary(["-", "7"], 0)
+    assert isinstance(node, Neg)
+    assert isinstance(node.expr, Num)
+    assert node.expr.value == 7
+    assert repr(node) == "Neg(Num(7))"
+    assert pos == 2
+
+    assert parse_primary(["-", "+3"], 0) == (None, 1)
+    assert parse_primary(["-", "-x"], 0) == (None, 1)
+    assert parse_primary(["-", "-"], 0) == (None, 1)
