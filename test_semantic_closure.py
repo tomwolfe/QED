@@ -765,3 +765,99 @@ def test_strict_parse_expression_text_reports_exact_unexpected_token():
         None,
         "malformed expression: unexpected token 'x'",
     )
+
+
+def test_backward_compatible_aliases_are_same_objects_and_behave_identically():
+    import parser
+
+    assert parser.has_compartmental_structure is parser.has_flow_gradient_structure
+    assert parser.is_metzler_positivity is parser.is_positivity
+    assert parser.is_boundary_flow_positivity is parser.is_nonneg_product
+
+    flow_node, _ = parse_equation("Q * (C_a - C_b / K) = R")
+    assert flow_node is not None
+    assert parser.has_flow_gradient_structure(flow_node) is True
+    assert parser.has_compartmental_structure(flow_node) is True
+    assert parser.has_compartmental_structure(flow_node) == (
+        parser.has_flow_gradient_structure(flow_node)
+    )
+
+    positivity_node, _ = parse_equation("x / (K + C) > 0")
+    assert positivity_node is not None
+    assert parser.is_positivity(positivity_node) is True
+    assert parser.is_metzler_positivity(positivity_node) is True
+    assert parser.is_metzler_positivity(positivity_node) == (
+        parser.is_positivity(positivity_node)
+    )
+
+    nonneg_node, _ = parse_equation("a * b / c >= 0")
+    assert nonneg_node is not None
+    assert parser.is_nonneg_product(nonneg_node) is True
+    assert parser.is_boundary_flow_positivity(nonneg_node) is True
+    assert parser.is_boundary_flow_positivity(nonneg_node) == (
+        parser.is_nonneg_product(nonneg_node)
+    )
+
+    for checker in (
+        parser.has_compartmental_structure,
+        parser.has_flow_gradient_structure,
+        parser.is_metzler_positivity,
+        parser.is_positivity,
+        parser.is_boundary_flow_positivity,
+        parser.is_nonneg_product,
+    ):
+        assert checker(None) is False
+
+
+def test_main_demo_block_prints_all_samples_labels_types_and_separators():
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    proc = subprocess.run(
+        [sys.executable, "parser.py"],
+        cwd=Path(__file__).resolve().parent,
+        capture_output=True,
+        text=True,
+        timeout=5,
+        shell=False,
+    )
+    assert proc.returncode == 0, proc.stderr
+    stdout = proc.stdout
+
+    demo_inputs = [
+        "0 = 0",
+        "x + 0 = x",
+        "(a+b)^2 = a^2 + 2ab + b^2",
+        "-1 + 1 = 0",
+        "x < x + 1",
+        "Nat.succ 0 = 1",
+    ]
+    for source in demo_inputs:
+        assert f"Input: {source!r}" in stdout
+
+    for label in ("  Type:", "  Free vars:", "  Relation:", "  Normalized:"):
+        assert stdout.count(label) >= 6
+
+    assert stdout.count("\n\n") >= 6
+    assert stdout.count("  Type: equation") == 5
+    assert stdout.count("  Type: inequality") == 1
+
+    import parser
+
+    assert parser.statement_kind("0 = 0") == "identity"
+    assert parser.statement_kind("x + 0 = x") == "equality"
+    assert parser.statement_kind("x < x + 1") == "inequality"
+    assert parser.parse("x + 1")["type"] == "expression"
+
+
+def test_statement_kind_other_fallback_is_reached_structurally():
+    import parser
+
+    assert parser.statement_kind("not_a_statement @") == "other"
+    orig = parser.parse_equation
+    parser.parse_equation = lambda latex: (parser.Forall("x", parser.Num(1)), [])
+    try:
+        assert parser.statement_kind("ignored") == "other"
+    finally:
+        parser.parse_equation = orig

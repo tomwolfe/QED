@@ -192,6 +192,18 @@
       "site": "796:27",
       "operator": "swap_operands",
       "equivalence_argument": "Swapping the operands of `i + 2` to `2 + i` in the slice upper bound of `token = expr[i:i + 2]` in `_unsupported_latex_macro` is technically equivalent because Python integer addition is commutative and both operands are side-effect-free integers, so the slice covers the same two characters for a single-character macro."
+    },
+    {
+      "file": "parser.py",
+      "site": "733:12",
+      "operator": "break_return",
+      "equivalence_argument": "In `ast_to_lean`, the `break_return` operator replaces the return value expression at `return None` in the `Num` branch (rejecting a `Num` whose `value` is a bool or non-int) with the literal `None`, but this return statement's original expression is already the literal `None`, so the mutant is AST-identical and behaviorally identical for every input; it cannot change any result."
+    },
+    {
+      "file": "parser.py",
+      "site": "756:12",
+      "operator": "break_return",
+      "equivalence_argument": "In `ast_to_lean`, the `break_return` operator replaces the return value expression at `return None` in the `BinOp` branch (rejecting a `BinOp` with an unsupported operator) with the literal `None`, but this return statement's original expression is already the literal `None`, so the mutant is AST-identical and behaviorally identical for every input; it cannot change any result."
     }
   ]
 }
