@@ -1,0 +1,114 @@
+mission:
+  name: qed-17-claim-binding-survivor-closure
+  goal: |
+    Close operator-set-v2 mutation survivors in QED claim_binding.py with real
+    behavioral tests (and a per-entry equivalence registry only for genuinely
+    technically equivalent survivors). No weakened tests; no commits.
+
+    Measured operator-v2 full enumeration (test_axiom_audit.py):
+    claim_binding.py 114/159 killed, 7 timeout, 42 survivors. Survivors include:
+      * unused dead constant _SECTION_RE (statement_deletion + string_literal)
+      * docstrings at module/function level (string_literal -> "", and
+        statement_deletion removing docstring)
+      * strip_comments line-count lambda swap_operands at line ~37
+      * _namespace_map end-name branches: del stack[stack.index(name):],
+        stack.pop()
+      * normalize_statement whitespace regex string_literal
+      * discover_statements binary search line_starts constants/swap at line ~92/
+        94, line_idx < len(stacks) boundary_shift, namespace prefix string
+        "startswith(stack[-1] + \".\")", assign == -1 constant, no-:= statement
+        slices, next declaration slice/line, normalize call removal, dict kind/
+        statement string literals, line number +1 swap
+      * load_claims suffix string_literal ".json", missing-claims ValueError
+        message mutation
+      * claims_for_source not is_absolute flip_bool, candidates list swap
+        (technically equivalent: `any` order-independent), backslash replace
+        string, suffix endswith "/" + target.name string, missing theorem error
+        message mutation
+    Required actions:
+    1. Remove the unused dead constant _SECTION_RE from claim_binding.py (it is
+       never referenced) to eliminate those two survivors; keep all behavior.
+    2. Add behavioral tests in test_axiom_audit.py to kill the non-equivalent
+       survivors listed above (and any additional survivors you verify by
+       inspection): cover namespace stack nested/dotted/end-name branches incl.
+       del-index and pop; strip_comments preserving newline count with multiline
+       block comments; normalize_statement collapsing whitespace; discover_
+       statements line numbers (declarations on line 1 and after block comments/
+       multiline lines), namespace-qualified and raw-name-with-dot branch,
+       malformed theorem with no := followed by another declaration vs end of
+       file, duplicate full name first-wins, theorem vs lemma kind, no-:= slices;
+       load_claims .json suffix and non-dict/missing claims error; claims_for_
+       source absolute vs relative and windows backslash suffix matching, missing
+       theorem error; assert module/functions' docstrings are nonempty/meaningful
+       so docstring deletion/empty-string mutants die (or document a technical
+       equivalence only if truly equivalent).
+    3. For survivors that are truly technically equivalent (e.g. swap order in
+       `candidates = [Path.cwd()/src_path, src_path]` since `any` is order-
+       independent; the historical Path.cwd swap equivalent), create/append a
+       JSON registry file claim_binding_equivalents.json with schema
+       {"schema":"equivalent-mutant-registry/v1","entries":[{"file":"claim_
+       binding.py","site":"<line:col>","operator":"<op>","equivalence_argument":
+       "<specific technical argument>"}]}. Each entry must use exact file/site/
+       operator matching the measured survivor with a concrete technical
+       argument; no wildcards/blanket suppression. Do not list killable
+       survivors as equivalent. Document the 7 timeout mutants separately in a
+       short comment/README? No — keep only reachable changes; leave timeouts
+       honestly classified as timeout (not killed/equivalent) and note them in
+       the mission report if needed.
+    4. Re-run locally if desired targeting only test_axiom_audit.py with
+       PYTHONDONTWRITEBYTECODE=1 pytest -p no:cacheprovider; clean-room runs
+       QED core suites. Do not touch downstream exports or weaken existing tests.
+constraints:
+  - "Only modify claim_binding.py (remove unused _SECTION_RE only), test_axiom_audit.py (add tests), and claim_binding_equivalents.json (new registry if needed)."
+  - "Do not weaken gates/tests; no blanket suppressions; no commits; preserve downstream quarantined files."
+
+git_state_guard: true
+sandbox_mode: enforce
+require_change: true
+allowed_paths:
+  - "claim_binding.py"
+  - "test_axiom_audit.py"
+  - "claim_binding_equivalents.json"
+  - ".ruff_cache/**"
+  - ".pytest_cache/**"
+  - ".mypy_cache/**"
+  - "**/__pycache__/**"
+forbidden_paths: [".git/**", ".tether/**"]
+verification:
+  clean_room: true
+  commands:
+    - "python3 -m py_compile claim_binding.py axiom_audit.py parser.py agentic_pipeline.py artifact_guard.py"
+    - "python3 -m pytest test_axiom_audit.py test_semantic_closure.py test_semantic_binding.py -q -p no:cacheprovider"
+    - "python3 -m pytest test_pipeline.py test_parser_mutation.py -q -p no:cacheprovider"
+    - "python3 -c \"import ast,json,pathlib; p=pathlib.Path('claim_binding_equivalents.json'); d=json.loads(p.read_text()) if p.exists() else {'entries':[]}; assert d.get('schema')=='equivalent-mutant-registry/v1'; [(_ for _ in ()).throw(AssertionError(e)) for e in d['entries'] if not all(isinstance(e.get(k),str) and e.get(k).strip() for k in ('file','site','operator','equivalence_argument')) or e['file']!='claim_binding.py' or any(w in e['site']+e['operator'] for w in ('*','?','['))]; print('REGISTRY OK')\""
+  probes:
+    - command: "python3 -m pytest test_axiom_audit.py -q -p no:cacheprovider"
+      contains: "passed"
+  timeout_seconds: 600
+  auto_probes:
+    enabled: false
+review:
+  enabled: true
+  required: true
+  adapter: command
+  retry_on_rejection: false
+recovery:
+  max_attempts: 2
+budget:
+  max_wall_seconds: 1800
+  max_sends: 6
+adapter: opencode
+required_model: opencode-go/deepseek-v4.1-flash
+adapters:
+  opencode:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: "600"
+    timeout_seconds: 600
+  command:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: "600"
+    timeout_seconds: 600
