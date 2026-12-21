@@ -1,0 +1,35 @@
+{
+  "schema": "equivalent-mutant-registry/v1",
+  "entries": [
+    {
+      "file": "axiom_audit.py",
+      "site": "145:8",
+      "operator": "break_return",
+      "equivalence_argument": "In the `except (OSError, subprocess.TimeoutExpired):` handler of `_toolchain_version`, the existing `return None` already returns the value None; replacing it with another `return None` form is an exact identity, since the function has no `finally` block or cleanup code that could observe the return path, so the caller receives the same None with identical state."
+    },
+    {
+      "file": "axiom_audit.py",
+      "site": "147:8",
+      "operator": "break_return",
+      "equivalence_argument": "At the `if p.returncode != 0:` branch of `_toolchain_version`, the existing `return None` already returns None to the caller and skips the subsequent `(p.stdout or p.stderr).strip()` expression; replacing it with another `return None` form performs the same early return with no intervening side effects, so the result and observable behavior are identical for every subprocess return code."
+    },
+    {
+      "file": "axiom_audit.py",
+      "site": "274:21",
+      "operator": "string_literal",
+      "equivalence_argument": "After `subprocess.TimeoutExpired`, `output` is set to `\"\"` and then consumed only by `parse_axiom_reports(output, names)` and the `\"sorryAx\" in output` substring check (with `compile_timeout` recorded, `check_reports` and the sorryAx check are skipped). Any constant replacement string that contains no theorem report pattern (`depends on axioms:` or `does not depend on any axioms`) and does not contain `\"sorryAx\"` produces the same empty reports and identical missing-declaration list and violations as `\"\"`, so the mutation is equivalent."
+    },
+    {
+      "file": "axiom_audit.py",
+      "site": "278:21",
+      "operator": "string_literal",
+      "equivalence_argument": "After the `OSError` handler records `compile_failed:oserror:<exc>`, `output` is consumed only by `parse_axiom_reports(output, names)` and the `\"sorryAx\" in output` substring check. Any constant replacement string lacking a theorem report pattern (`depends on axioms:` or `does not depend on any axioms`) and lacking the substring `\"sorryAx\"` yields the same empty report set, the same missing-declaration list, and no extra `sorryAx_in_output` violation as `\"\"`, leaving the returned result identical."
+    },
+    {
+      "file": "axiom_audit.py",
+      "site": "282:8",
+      "operator": "exception_handler",
+      "equivalence_argument": "The `except OSError:` handler around `tmp_path.unlink()` in the `finally` block already has a body consisting solely of the single statement `pass`; replacing that body with `Pass` is a byte-identical identity, so the cleanup exception suppression and all surrounding audit behavior are unchanged."
+    }
+  ]
+}
