@@ -1,0 +1,151 @@
+mission:
+  name: qed-20a-sealed-holdout-generator
+  goal: |
+    Phase 5 sealed holdout groundwork (priority b): add a deterministic sealed
+    QED semantic + per-shape utility holdout generator whose raw seed is NOT
+    in the repository. Commit only generator code, tests, and the SHA-256 seed
+    commitment file. Do not commit. Do not run shell commands locally unless
+    needed; edit carefully and finish promptly.
+
+    Deliverables:
+
+    1. HOLDOUT_SEED_HASHES.json at QED root, EXACT content shape:
+       {
+         "schema": "qed-sealed-holdout-seed-hashes/v1",
+         "required_model": "opencode-go/deepseek-v4.1-flash",
+         "seeds": [
+           {
+             "generator": "qed_semantic_utility_v1",
+             "generator_module": "sealed_holdout_generator.py",
+             "purpose": "sealed QED semantic and per-shape utility holdout corpus; raw seed revealed only at saturation",
+             "seed_sha256": "c573a3661b71320a851fe57c0ddf4dab77bede92ad3532c62cc145569ac8e7af"
+           }
+         ]
+       }
+       Never write the raw seed into any file in the repo, test, output,
+       prompt, or docstring; only this SHA-256 hash is committed.
+
+    2. sealed_holdout_generator.py (stdlib only, Python 3.13, deterministic).
+       CLI:
+         python3 sealed_holdout_generator.py --seed-file PATH --out PATH
+         [--commitment-file PATH] [--generator qed_semantic_utility_v1]
+       Behavior:
+       - Read the commitment file (default HOLDOUT_SEED_HASHES.json next to
+         this script), validate schema/required_model/generator entry and the
+         exact 64-hex seed_sha256; fail closed (nonzero, no output file) on
+         malformed/missing/duplicate/unknown entries.
+       - Read the raw seed from --seed-file (strip trailing newline/whitespace),
+         require nonempty, compute sha256(raw.encode("utf-8")) and compare to
+         committed seed_sha256; fail closed (nonzero, no output) on mismatch.
+         Never print or embed the raw seed; output contains only seed_sha256.
+       - Derive deterministic parameters with hashlib-derived seeding (NOT
+         Python's randomized hash()); same seed => byte-identical corpus.
+       - Output JSON schema "qed-sealed-holdout-corpus/v1" with fields:
+         generator, seed_sha256, shapes (exact ordered list), semantic_cases
+         (list), utility_cases (object shape -> list).
+       - Declared shapes EXACT (9): reflexive, polynomial, field_rational,
+         ordered_positivity, closed_numeric, derivative_ode,
+         hypothesis_goal_state, matrix_entry, conservation.
+       - utility_cases: for EVERY shape at least 2 deterministic cases, each
+         {"id": str, "shape": shape, "latex": str, "hypotheses": [str, ...],
+         "expected": {"parses": bool, "statement_kind": str|null}}.
+         Use QED's parser (import parser; parse_statement_strict and
+         statement_kind) at generation time to record expected parses/kind
+         honestly. For hypothesis_goal_state include at least one case with a
+         nonempty hypotheses list (e.g. goal present in context) and valid
+         statements for the shape. Every shape must have at least one case
+         with expected.parses true and expected kind matching parser.
+       - semantic_cases: at least 2 cases for EACH of these adversarial
+         classes: nat_truncation, symbolic_denominator, binder_order,
+         implicit_multiplication, digit_suffixed_identifier,
+         unknown_macro_fail_closed. Each case {"id": str, "shape": <one of
+         the 9 or "adversarial">, "class": str, "latex": str, "expected":
+         {"parses": bool, "statement_kind": str|null,
+         "must_fail_closed": bool}}. Unknown_macro_fail_closed cases must all
+         expect parses false, must_fail_closed true (use only undeclared
+         macros such as \sqrt/\pm/\alpha; do not use declared macros).
+         Include digit-suffixed identifiers (e.g. A_1, Q10), implicit
+         multiplication (e.g. 2ab), symbolic denominators (e.g. x / y = z),
+         and nat_truncation adversarial statements (e.g. negative literals /
+         rational readings such as -1 + 1 = 0 and x / 2 = y).
+       - Fail closed on any unknown shape/class or malformed templating; never
+         emit raw seed; no network/subprocess/Lean invocation in generator.
+       - Expose pure helpers for tests (load_commitment, verify_seed,
+         generate_corpus) and main() returning int.
+
+    3. test_holdout_generator.py (fast, no network, no real Lean). Use a
+       TEST-ONLY seed created in tmp_path with a matching temp commitment
+       file (never use or attempt to discover the sealed seed). Cover:
+       - determinism: same seed -> byte-identical output; different seed ->
+         different corpus (some generated parameter differs).
+       - every one of the 9 declared shapes has >=2 utility cases and >=1
+         parse-expected-true case; hypothesis_goal_state has a case with
+         nonempty hypotheses.
+       - every required adversarial class has >=2 semantic cases; unknown
+         macro cases all parse false/must_fail_closed true; digit-suffixed
+         IDs, implicit multiplication, symbolic denominator, nat truncation
+         strings appear.
+       - missing seed file, empty seed, wrong seed (hash mismatch), malformed
+         commitment JSON, wrong schema, bad hex hash, duplicate generator all
+         fail closed and write no output.
+       - output contains seed_sha256 and never contains the raw test seed
+         string (assert raw seed not in output text).
+       - committed HOLDOUT_SEED_HASHES.json is valid, contains exactly the one
+         qed_semantic_utility_v1 entry with the pinned seed_sha256 above, and
+         has no raw seed field (only allowed keys generator, generator_module,
+         purpose, seed_sha256).
+
+constraints:
+  - "Only create/modify sealed_holdout_generator.py, HOLDOUT_SEED_HASHES.json, and test_holdout_generator.py."
+  - "Never place the raw sealed seed anywhere in the repo; only the committed SHA-256 hash."
+  - "No commits; do not modify parser.py or any core module; fail closed; no network/subprocess in generator."
+
+git_state_guard: true
+sandbox_mode: enforce
+require_change: true
+allowed_paths:
+  - "sealed_holdout_generator.py"
+  - "HOLDOUT_SEED_HASHES.json"
+  - "test_holdout_generator.py"
+  - ".ruff_cache/**"
+  - ".pytest_cache/**"
+  - ".mypy_cache/**"
+  - "**/__pycache__/**"
+forbidden_paths: [".git/**", ".tether/**"]
+verification:
+  clean_room: true
+  commands:
+    - "python3 -m py_compile parser.py axiom_audit.py claim_binding.py agentic_pipeline.py artifact_guard.py sealed_holdout_generator.py"
+    - "python3 -m pytest test_holdout_generator.py -q -p no:cacheprovider"
+    - "python3 -m pytest test_semantic_closure.py test_parser_mutation.py test_axiom_audit.py test_semantic_binding.py test_pipeline.py -q -p no:cacheprovider"
+  probes:
+    - command: "python3 -m pytest test_holdout_generator.py -q -p no:cacheprovider"
+      contains: "passed"
+  timeout_seconds: 900
+  auto_probes:
+    enabled: false
+review:
+  enabled: true
+  required: true
+  adapter: command
+  retry_on_rejection: false
+recovery:
+  max_attempts: 2
+budget:
+  max_wall_seconds: 1200
+  max_sends: 6
+adapter: opencode
+required_model: opencode-go/deepseek-v4.1-flash
+adapters:
+  opencode:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: "600"
+    timeout_seconds: 600
+  command:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: "600"
+    timeout_seconds: 600
