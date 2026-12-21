@@ -28,6 +28,7 @@ from parser import (
     expand_latex_macros,
     extract_positivity_hypotheses,
     has_rational_structure,
+    normalize_implicit_multiplication_expression,
     parse,
     parse_equation,
     parse_ode,
@@ -861,3 +862,81 @@ def test_statement_kind_other_fallback_is_reached_structurally():
         assert parser.statement_kind("ignored") == "other"
     finally:
         parser.parse_equation = orig
+
+
+def test_normalize_implicit_multiplication_expression_rewrites_directly():
+    assert normalize_implicit_multiplication_expression("(a)2") == "(a) * 2"
+    assert normalize_implicit_multiplication_expression("(a)b") == "(a) * b"
+    assert normalize_implicit_multiplication_expression("a(b)") == "a * (b)"
+    assert normalize_implicit_multiplication_expression("(a)(b)") == "(a) * (b)"
+    assert normalize_implicit_multiplication_expression("2(a)") == "2 * (a)"
+    assert normalize_implicit_multiplication_expression("3xyz") == "3 * x * y * z"
+    assert normalize_implicit_multiplication_expression("2a") == "2 * a"
+    assert normalize_implicit_multiplication_expression("ab") == "a * b"
+
+
+def test_collect_vars_visits_every_supported_ast_shape():
+    import parser
+    from parser import BinOp, Eq, Neg, Num, QualifiedApp, Var
+
+    result = set()
+    parser._collect_vars(BinOp(Var("a"), "*", Var("b")), result)
+    assert result == {"a", "b"}
+
+    result = set()
+    parser._collect_vars(Neg(Var("c")), result)
+    assert result == {"c"}
+
+    result = set()
+    parser._collect_vars(QualifiedApp("Nat.succ", Var("x")), result)
+    assert result == {"Nat.succ", "x"}
+
+    result = set()
+    parser._collect_vars(Eq(Var("l"), Var("r")), result)
+    assert result == {"l", "r"}
+
+    result = set()
+    parser._collect_vars(BinOp(Num(2), "+", Neg(Num(3))), result)
+    assert result == set()
+
+
+def test_find_division_variables_visits_every_supported_ast_shape():
+    import parser
+    from parser import BinOp, Eq, Neg, Num, QualifiedApp, Var
+
+    result = parser.find_division_variables(
+        BinOp(
+            BinOp(Var("x"), "/", Var("d")),
+            "+",
+            BinOp(Var("y"), "/", Var("e")),
+        )
+    )
+    assert result == {"d", "e"}
+
+    result = parser.find_division_variables(
+        Neg(BinOp(Var("a"), "/", Var("b")))
+    )
+    assert result == {"b"}
+
+    result = parser.find_division_variables(
+        QualifiedApp("Nat.succ", BinOp(Var("a"), "/", Var("b")))
+    )
+    assert result == {"b"}
+
+    result = parser.find_division_variables(
+        Eq(
+            BinOp(Var("a"), "/", Var("b")),
+            BinOp(Var("c"), "/", Var("d")),
+        )
+    )
+    assert result == {"b", "d"}
+
+    result = parser.find_division_variables(
+        BinOp(Var("x"), "/", BinOp(Var("a"), "*", Var("b")))
+    )
+    assert result == {"a", "b"}
+
+    result = parser.find_division_variables(
+        BinOp(Var("x"), "/", Num(2))
+    )
+    assert result == set()

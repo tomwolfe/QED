@@ -204,6 +204,18 @@
       "site": "756:12",
       "operator": "break_return",
       "equivalence_argument": "In `ast_to_lean`, the `break_return` operator replaces the return value expression at `return None` in the `BinOp` branch (rejecting a `BinOp` with an unsupported operator) with the literal `None`, but this return statement's original expression is already the literal `None`, so the mutant is AST-identical and behaviorally identical for every input; it cannot change any result."
+    },
+    {
+      "file": "parser.py",
+      "site": "427:22",
+      "operator": "flip_bool",
+      "equivalence_argument": "At site 427:22 the flip_bool mutation changes `changed = True` to `changed = False` in the first `while changed` loop of `normalize_implicit_multiplication_expression`, which applies the digit-letter implicit-multiplication regex. Line 424 already sets `changed = False` before each regex substitution, and the substitution rule is idempotent after one application: it inserts ` * ` between the digit and the letter, breaking the digit-letter adjacency, and the negative lookbehind/lookahead word boundaries built from `_WORD` prevent any new match from spanning the replacement boundary, so the first iteration reaches the fixed point and a second iteration would make no further change; exiting immediately produces the identical result."
+    },
+    {
+      "file": "parser.py",
+      "site": "441:22",
+      "operator": "flip_bool",
+      "equivalence_argument": "At site 441:22 the flip_bool mutation changes `changed = True` to `changed = False` in the second `while changed` loop of `normalize_implicit_multiplication_expression`, which applies the lowercase-pair splitting regex via `_split_pair` while leaving `dt` unchanged. Line 437 already sets `changed = False` before each regex substitution, and the substitution rule is idempotent after one application: each split pair inserts ` * ` between the two lowercase letters, breaking the lowercase-pair adjacency, the `dt` exception returns the input unchanged, and the negative lookbehind/lookahead word boundaries built from `_WORD` prevent any new match from spanning the replacement boundary, so the first iteration reaches the fixed point and a second iteration would make no further change; exiting immediately produces the identical result."
     }
   ]
 }
