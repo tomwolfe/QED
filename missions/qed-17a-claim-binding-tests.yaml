@@ -1,0 +1,95 @@
+mission:
+  name: qed-17a-claim-binding-tests
+  goal: |
+    Add a compact block of deterministic behavioral tests to test_axiom_audit.py
+    killing QED claim_binding.py operator-v2 survivors, and delete the unused
+    dead constant _SECTION_RE from claim_binding.py. Do NOT run pytest or any
+    other shell command locally; read the source and edit carefully, then
+    finish promptly. No commits.
+
+    Surviving operators to kill (from full v2 enumeration: 42 survivors):
+    1. strip_comments multiline block comment newline preservation:
+       `"\n" * count` expression swap/constant — assert line count preserved
+       with a multi-line /* ... */ block comment and line comments.
+    2. _namespace_map end-name branches: nested/dotted `end Name` and bare
+       `end` stack popping — assert namespace stacks on lines before/after
+       end markers including del stack[stack.index(name):] and stack.pop().
+    3. normalize_statement regex/whitespace: multiple spaces/tabs/newlines
+       collapse to single spaces and strip ends.
+    4. discover_statements line number search: declarations on line 1 and after
+       multi-line block comments/multiple lines (exercises line_of binary
+       search branches, line_idx bounds, line_idx+1), theorem vs lemma kinds,
+       namespace-qualified name and raw dotted name startswith branch, duplicate
+       full name first-wins, no-:= declaration followed by another declaration
+       vs at EOF (statement slices), and a normal `:=` statement.
+    5. load_claims: .json suffix path (including uppercase .JSON via .lower()),
+       YAML path, and non-dict/missing claims -> ValueError message.
+    6. claims_for_source: relative and absolute source matching, Windows
+       backslash suffix matching (norm endswith "/"+target.name / equal name),
+       claim_id filtering, and missing theorem -> ValueError.
+    7. Docstrings: pin module/function docstrings nonempty (so string_literal ""
+       and statement_deletion removing docstrings die) for module claim_binding,
+       strip_comments, _namespace_map, normalize_statement, discover_statements,
+       load_claims, claims_for_source.
+    8. Do not add tests that depend on private implementation quirks beyond the
+       above. Keep existing assertions intact; only add tests.
+    If a survivor is genuinely technically equivalent (e.g. order of
+    `candidates = [Path.cwd()/src_path, src_path]` since `any` is order-
+    independent), you may create claim_binding_equivalents.json with schema
+    equivalent-mutant-registry/v1 and exact file/site/operator/argument; but
+    do not list killable survivors as equivalent. Leaving the file absent is
+    fine when no equivalents are documented.
+constraints:
+  - "Only modify claim_binding.py to delete the unused _SECTION_RE constant, add tests to test_axiom_audit.py, and optionally create claim_binding_equivalents.json."
+  - "Do not run pytest/shell commands locally; no weakened tests; no commits; no blanket suppressions."
+
+git_state_guard: true
+sandbox_mode: enforce
+require_change: true
+allowed_paths:
+  - "claim_binding.py"
+  - "test_axiom_audit.py"
+  - "claim_binding_equivalents.json"
+  - ".ruff_cache/**"
+  - ".pytest_cache/**"
+  - ".mypy_cache/**"
+  - "**/__pycache__/**"
+forbidden_paths: [".git/**", ".tether/**"]
+verification:
+  clean_room: true
+  commands:
+    - "python3 -m py_compile claim_binding.py axiom_audit.py parser.py agentic_pipeline.py artifact_guard.py"
+    - "python3 -m pytest test_axiom_audit.py test_semantic_closure.py test_semantic_binding.py -q -p no:cacheprovider"
+    - "python3 -m pytest test_pipeline.py test_parser_mutation.py -q -p no:cacheprovider"
+    - "python3 -c \"import json,pathlib; p=pathlib.Path('claim_binding_equivalents.json'); d=json.loads(p.read_text()) if p.exists() else {'schema':'equivalent-mutant-registry/v1','entries':[]}; assert d.get('schema')=='equivalent-mutant-registry/v1'; ents=d.get('entries',[]); assert isinstance(ents,list); [(_ for _ in ()).throw(AssertionError(e)) for e in ents if not all(isinstance(e.get(k),str) and e.get(k).strip() for k in ('file','site','operator','equivalence_argument')) or e.get('file')!='claim_binding.py' or any(w in e.get('site','')+e.get('operator','') for w in ('*','?','['))]; print('REGISTRY OK')\""
+  probes:
+    - command: "python3 -m pytest test_axiom_audit.py -q -p no:cacheprovider"
+      contains: "passed"
+  timeout_seconds: 600
+  auto_probes:
+    enabled: false
+review:
+  enabled: true
+  required: true
+  adapter: command
+  retry_on_rejection: false
+recovery:
+  max_attempts: 2
+budget:
+  max_wall_seconds: 1800
+  max_sends: 6
+adapter: opencode
+required_model: opencode-go/deepseek-v4.1-flash
+adapters:
+  opencode:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: "900"
+    timeout_seconds: 900
+  command:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: "900"
+    timeout_seconds: 900
