@@ -499,6 +499,77 @@ def test_claim_binding_claims_for_source_windows_and_bare_name(
             [{"claim_id": "M", "source": "QED\\Window.lean"}], lean)
 
 
+def test_claim_binding_discover_statements_single_line_no_trailing_newline() -> None:
+    from claim_binding import discover_statements
+    found = discover_statements("theorem solo : 1 = 1 := by rfl")
+    assert set(found) == {"solo"}
+    assert found["solo"]["line"] == 1
+    assert found["solo"]["kind"] == "theorem"
+    assert found["solo"]["statement"] == "theorem solo : 1 = 1"
+
+
+def test_claim_binding_discover_statements_binary_search_line_numbers() -> None:
+    from claim_binding import discover_statements
+    lines = [
+        "theorem d1 : 1 = 1 := by rfl",          # line 1
+        "theorem d2 : 2 = 2 := by rfl",          # line 2
+        "theorem d3 : 3 = 3 := by rfl",          # line 3
+        "",                                      # line 4
+        "/- block comment start",                # line 5
+        "   still in block comment -/",          # line 6
+        "theorem d4 : 4 = 4 := by rfl",          # line 7
+        "",                                      # line 8
+        "-- line comment gap",                   # line 9
+        "",                                      # line 10
+        "/- second block",                       # line 11
+        "   comment body",                       # line 12
+        "   spans several lines -/",             # line 13
+        "",                                      # line 14
+        "theorem d5 : 5 = 5 := by rfl",          # line 15
+        "",                                      # line 16
+        "",                                      # line 17
+        "-- another gap comment",                # line 18
+        "",                                      # line 19
+        "",                                      # line 20
+        "-- pre d6 comment",                     # line 21
+        "",                                      # line 22
+        "theorem d6 : 6 = 6 := by rfl",          # line 23
+        "theorem d7 : 7 = 7 := by rfl",          # line 24
+    ]
+    assert len(lines) == 24
+    found = discover_statements("\n".join(lines))
+    assert set(found) == {"d1", "d2", "d3", "d4", "d5", "d6", "d7"}
+    assert found["d1"]["line"] == 1
+    assert found["d2"]["line"] == 2
+    assert found["d3"]["line"] == 3
+    assert found["d4"]["line"] == 7
+    assert found["d5"]["line"] == 15
+    assert found["d6"]["line"] == 23
+    assert found["d7"]["line"] == 24
+
+
+def test_claim_binding_claims_for_source_requires_slash_boundary(
+        tmp_path, monkeypatch) -> None:
+    from claim_binding import claims_for_source
+    lean = tmp_path / "Export.lean"
+    lean.write_text("theorem t : 1 = 1 := by rfl\n")
+    monkeypatch.chdir(tmp_path)
+    for source in (
+        "prefixExport.lean",
+        "NotExport.lean",
+        "QED/prefixExport.lean",
+    ):
+        assert claims_for_source(
+            [{"claim_id": "X", "theorem": "x", "source": source}],
+            lean,
+        ) == {}
+    suffix = claims_for_source(
+        [{"claim_id": "S", "theorem": "suffix", "source": "QED/Export.lean"}],
+        lean,
+    )
+    assert set(suffix) == {"suffix"}
+
+
 def test_claim_binding_docstrings_are_present() -> None:
     import claim_binding
     assert claim_binding.__doc__ and claim_binding.__doc__.strip()

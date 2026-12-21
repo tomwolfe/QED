@@ -1,0 +1,41 @@
+{
+  "schema": "equivalent-mutant-registry/v1",
+  "entries": [
+    {
+      "file": "claim_binding.py",
+      "site": "36:18",
+      "operator": "swap_operands",
+      "equivalence_argument": "Swapping the operands of the newline-string repetition (\"\\n\" * count becomes count * \"\\n\") yields the identical string: Python str repetition is commutative for every nonnegative int count, and count is the newline count of the matched block comment (>= 0), so both forms produce count newline characters."
+    },
+    {
+      "file": "claim_binding.py",
+      "site": "86:19",
+      "operator": "constant_perturbation",
+      "equivalence_argument": "Changing the initial sentinel line_starts = [0] to [1] cannot change any line_of result: line_of is only called with match.start() >= 0, all subsequent line_starts entries are newline match.end() offsets >= 1, and for any nonnegative offset the binary search still converges to the same line index; first-line offsets still return index 0 and later line boundaries are unchanged."
+    },
+    {
+      "file": "claim_binding.py",
+      "site": "104:36",
+      "operator": "boundary_shift",
+      "equivalence_argument": "Changing line_idx < len(stacks) to line_idx <= len(stacks) is equivalent because line_idx comes from line_of over line_starts built from the same cleaned text: every declaration match.start() lies before EOF on an existing line, so line_idx <= len(stacks) - 1, making both comparisons identically true and leaving the else fallback branch unreachable."
+    },
+    {
+      "file": "claim_binding.py",
+      "site": "125:24",
+      "operator": "swap_operands",
+      "equivalence_argument": "Swapping line_idx + 1 to 1 + line_idx is identical because integer addition is commutative; both expressions evaluate to the same 1-based line number."
+    },
+    {
+      "file": "claim_binding.py",
+      "site": "169:11",
+      "operator": "flip_bool",
+      "equivalence_argument": "Flipping if not src_path.is_absolute() to if src_path.is_absolute() only swaps which candidate list each path shape builds: for relative src_path, Path.cwd() / src_path resolves identically to resolving src_path against the cwd; for absolute src_path, Path.cwd() / src_path returns the absolute path itself in pathlib. Both branches therefore produce candidate sets that resolve to the same paths for the equality match."
+    },
+    {
+      "file": "claim_binding.py",
+      "site": "171:26",
+      "operator": "swap_operands",
+      "equivalence_argument": "Swapping the elements of candidates = [Path.cwd() / src_path, src_path] only reorders the list; matched = any(c.resolve() == target for c in candidates) is order-independent and evaluates the same two resolved paths, so the resulting match decision is identical."
+    }
+  ]
+}
