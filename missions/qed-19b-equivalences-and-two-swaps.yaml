@@ -1,0 +1,107 @@
+mission:
+  name: qed-19b-equivalences-and-two-swaps
+  goal: |
+    Priority (d) qed-19b parser survivor closure, cluster 4: document exact
+    true-equivalent survivors in parser_equivalents.json and kill two
+    remaining non-equivalent swap_operands survivors with behavioral tests.
+    Do NOT run pytest/shell locally; edit carefully and finish promptly. No
+    commits. Do not weaken existing tests or modify parser.py.
+
+    A. Append these EXACT entries to parser_equivalents.json (preserve
+    existing 9 entries; schema equivalent-mutant-registry/v1; every entry
+    file "parser.py", exact site, operator, nonempty specific technical
+    argument; no wildcards):
+      1) 15 no-op break_return entries, operator "break_return":
+         478:12, 482:8, 639:8, 642:8, 730:8, 737:12, 742:12, 745:12,
+         752:12, 760:12, 766:12, 771:12, 774:12, 776:4, 816:4.
+         Argument for each (tailored to its function): the break_return
+         operator replaces the return value expression with the literal None,
+         but this return statement's original expression is already the
+         literal None, so the mutant is AST-identical and behaviorally
+         identical for every input; it cannot change any result.
+      2) 8 exact commutative swap_operands entries:
+         - 518:11 "if i + 1 < len(tokens)" -> i + 1 equals 1 + i
+         - 519:32 "next_token = tokens[i + 1]" -> index i + 1 equals 1 + i
+         - 612:28 "if '.' in token and pos + 1 < len(tokens)" -> pos + 1
+           equals 1 + pos
+         - 684:32 "sorted(list(set(left_vars + right_vars)))" -> swapping
+           list concatenation to right_vars + left_vars yields the same set
+           and same sorted list because set union is order-independent
+         - 787:11 "if i + 1 >= n" -> i + 1 equals 1 + i
+         - 789:19 "nxt = expr[i + 1]" -> index i + 1 equals 1 + i
+         - 791:16 "j = i + 2" -> i + 2 equals 2 + i
+         - 796:27 "token = expr[i:i + 2]" -> slice upper bound i + 2 equals
+           2 + i
+         Each argument must state the exact expression and why swapping its
+         operands is technical equivalence (integer addition commutativity, or
+         set/sorted order-independence), no wildcards.
+
+    B. Add behavioral tests to test_semantic_closure.py killing:
+       - 217:17 swap_operands in _expand_frac_braces string concatenation
+         reordering: parse nested fraction statements and assert exact
+         canonical outputs, e.g.
+         parse_statement_strict(r"\\frac{a+\\frac{b}{c}}{d} = e") ->
+         ast_to_lean == "((a + (b / c)) / d) = e" and
+         parse_statement_strict(r"\\frac{\\frac{a}{b}}{c} = d") ->
+         ast_to_lean == "((a / b) / c) = d" (also direct
+         _expand_frac_braces or expand_latex_macros nested case if useful).
+       - 832:30 swap_operands in _strict_parse_expression_text
+         `len(tokens) - 1` -> `1 - len(tokens)`: assert the exact malformed
+         error message for an input with >=2 tokens where parse_expression
+         returns None, e.g. `_strict_parse_expression_text("x + )") ==
+         (None, "malformed expression: unexpected token ')'")`, and
+         `_strict_parse_expression_text("+ x") == (None, "malformed
+         expression: unexpected token 'x'")`.
+    Keep tests deterministic/fast; no Lean/network.
+
+constraints:
+  - "Only modify parser_equivalents.json and test_semantic_closure.py; do not commit; do not modify parser.py; preserve existing registry entries; no wildcards/blanket entries; no weakened tests."
+
+git_state_guard: true
+sandbox_mode: enforce
+require_change: true
+allowed_paths:
+  - "parser_equivalents.json"
+  - "test_semantic_closure.py"
+  - ".ruff_cache/**"
+  - ".pytest_cache/**"
+  - ".mypy_cache/**"
+  - "**/__pycache__/**"
+forbidden_paths: [".git/**", ".tether/**"]
+verification:
+  clean_room: true
+  commands:
+    - "python3 -m py_compile parser.py axiom_audit.py claim_binding.py agentic_pipeline.py artifact_guard.py"
+    - "python3 -m pytest test_semantic_closure.py test_parser_mutation.py test_semantic_binding.py test_axiom_audit.py test_pipeline.py test_claim_binding_termination.py test_parser_termination.py -q -p no:cacheprovider"
+    - "python3 -c \"import json,pathlib; d=json.loads(pathlib.Path('parser_equivalents.json').read_text()); assert d.get('schema')=='equivalent-mutant-registry/v1'; e=d['entries']; assert len(e)==32, len(e); keys={(x['file'],x['site'],x['operator']) for x in e}; br=[s for s in ['478:12','482:8','639:8','642:8','730:8','737:12','742:12','745:12','752:12','760:12','766:12','771:12','774:12','776:4','816:4']]; sw=['518:11','519:32','612:28','684:32','787:11','789:19','791:16','796:27']; assert all(('parser.py',s,'break_return') in keys for s in br); assert all(('parser.py',s,'swap_operands') in keys for s in sw); assert all(isinstance(x.get('equivalence_argument'),str) and x['equivalence_argument'].strip() for x in e); assert len(keys)==len(e); print('REGISTRY OK',len(e))\""
+  probes:
+    - command: "python3 -m pytest test_semantic_closure.py -q -p no:cacheprovider"
+      contains: "passed"
+  timeout_seconds: 900
+  auto_probes:
+    enabled: false
+review:
+  enabled: true
+  required: true
+  adapter: command
+  retry_on_rejection: false
+recovery:
+  max_attempts: 2
+budget:
+  max_wall_seconds: 1200
+  max_sends: 6
+adapter: opencode
+required_model: opencode-go/deepseek-v4.1-flash
+adapters:
+  opencode:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: "600"
+    timeout_seconds: 600
+  command:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: "600"
+    timeout_seconds: 600
