@@ -39,8 +39,14 @@ mission:
        output); assert the demo has six blank separator lines (e.g.
        stdout.count("\n\n") >= 6) so deleting print() is killed.
     3) statement_kind return 'other' survivor (site 1506:4 break_return ->
-    None): assert statement_kind("not_a_statement @") == "other" and
-    statement_kind("") == "other".
+    None): normal inputs hit the earlier `if eq is None: return 'other'` at
+    line 1499, NOT line 1506, so you MUST reach line 1506 structurally:
+    import parser inside the test, save orig = parser.parse_equation, set
+    parser.parse_equation = lambda latex: (parser.Forall("x", parser.Num(1)),
+    []) in a try/finally that restores orig, and assert
+    parser.statement_kind("ignored") == "other". Also keep a normal-input
+    assertion statement_kind("not_a_statement @") == "other". This kills
+    1506:4 without weakening tests.
 
     Keep tests deterministic/fast; subprocess shell=False timeout 5; no Lean.
 
