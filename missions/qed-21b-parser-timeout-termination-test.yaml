@@ -1,0 +1,88 @@
+mission:
+  name: qed-21b-parser-timeout-termination-test
+  goal: |
+    Priority (c) timeout-mutant resolution for QED parser.py. Operator-v2
+    enumeration has timeout mutants at 424:8, 424:18, 428:8, 437:8, 437:18,
+    440:11, 442:8 (implicit-multiplication normalization loops), 537:8
+    (token normalization loop), and 785:12, 793:16, 799:8 (macro scanning
+    loops); those mutants hang inside parser functions. Add a behavioral
+    bounded-termination test that runs the relevant parser calls in an
+    isolated subprocess with a short timeout so non-terminating mutants are
+    KILLED (test fails fast) instead of timing out the whole suite. Do not
+    commit. Do not run shell commands locally unless needed; edit carefully
+    and finish promptly.
+
+    Create test_parser_termination.py with deterministic test:
+    - subprocess.run([sys.executable, "-c", CODE], cwd=<QED repo dir>,
+      capture_output=True, text=True, timeout=3, shell=False). On
+      subprocess.TimeoutExpired raise AssertionError with clear message; do
+      not hang pytest.
+    - CODE imports from parser and exercises:
+      1) normalize_implicit_multiplication_expression("2a = b") and
+         normalize_implicit_multiplication_expression("ab = c") (both digit-
+         prefix and letter-pair loops, including fixed-point termination),
+         asserting each returns a str containing "*" and expected names.
+      2) normalize_implicit_multiplication(["2", "a"]) asserting
+         ["2", "*", "a"] (token loop termination at line 537).
+      3) parse_statement_strict("x = y") expecting error is None and node is
+         not None (loop over non-backslash chars at 785).
+      4) parse_statement_strict(r"\\frac{a}{b} = c") expecting error is None
+         (supported-macro index advance at 799).
+      5) parse_statement_strict(r"a \\sqrt{b} = c") expecting node is None,
+         error not None and "unsupported LaTeX macro" in error (alpha macro
+         name scan at 793).
+      Print "OK" at end.
+    - Test asserts returncode == 0 and "OK" in stdout, including stderr in
+      failure message. Stdlib-only, no network, no Lean, fast on unmutated
+      parser. Do not touch existing tests or parser.py.
+
+constraints:
+  - "Only create test_parser_termination.py; no commits; do not modify parser.py or core modules; subprocess shell=False with 3s timeout."
+
+git_state_guard: true
+sandbox_mode: enforce
+require_change: true
+allowed_paths:
+  - "test_parser_termination.py"
+  - ".ruff_cache/**"
+  - ".pytest_cache/**"
+  - ".mypy_cache/**"
+  - "**/__pycache__/**"
+forbidden_paths: [".git/**", ".tether/**"]
+verification:
+  clean_room: true
+  commands:
+    - "python3 -m pytest test_parser_termination.py -q -p no:cacheprovider"
+    - "python3 -m py_compile parser.py axiom_audit.py claim_binding.py agentic_pipeline.py artifact_guard.py"
+    - "python3 -m pytest test_axiom_audit.py test_semantic_closure.py test_parser_mutation.py test_semantic_binding.py test_pipeline.py test_claim_binding_termination.py -q -p no:cacheprovider"
+  probes:
+    - command: "python3 -m pytest test_parser_termination.py -q -p no:cacheprovider"
+      contains: "passed"
+  timeout_seconds: 900
+  auto_probes:
+    enabled: false
+review:
+  enabled: true
+  required: true
+  adapter: command
+  retry_on_rejection: false
+recovery:
+  max_attempts: 2
+budget:
+  max_wall_seconds: 1200
+  max_sends: 6
+adapter: opencode
+required_model: opencode-go/deepseek-v4.1-flash
+adapters:
+  opencode:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: "600"
+    timeout_seconds: 600
+  command:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: "600"
+    timeout_seconds: 600
