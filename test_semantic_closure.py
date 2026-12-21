@@ -409,3 +409,82 @@ def test_qualified_application_is_not_multiplication_in_canonical_form():
     assert isinstance(product_node.left, BinOp)
     assert ast_to_lean(product_node) == "(Nat.succ * 0) = 1"
     assert canonical_form(app_node) != canonical_form(product_node)
+
+
+def test_parser_docstrings_present_for_all_documented_objects():
+    import parser
+
+    assert parser.__doc__ and parser.__doc__.strip()
+    documented_names = [
+        "ASTNode",
+        "Num",
+        "Var",
+        "QualifiedApp",
+        "Neg",
+        "BinOp",
+        "Eq",
+        "Ne",
+        "Lt",
+        "Le",
+        "Gt",
+        "Ge",
+        "ODE",
+        "Forall",
+        "Exists",
+        "Imp",
+        "_expand_frac_braces",
+        "_expand_braced_scripts",
+        "_expand_latex_structures",
+        "expand_latex_macros",
+        "normalize_implicit_multiplication_expression",
+        "_tokenize_checked",
+        "tokenize",
+        "_is_identifier_token",
+        "normalize_implicit_multiplication",
+        "parse_expression",
+        "parse_term",
+        "parse_factor",
+        "parse_primary",
+        "_parse_side",
+        "parse_equation",
+        "parse_ode",
+        "ast_to_lean",
+        "_unsupported_latex_macro",
+        "_unbalanced_delimiter_error",
+        "_strict_parse_expression_text",
+        "parse_statement_strict",
+        "is_ode",
+        "involves_derivative",
+        "extract_free_variables",
+        "contains_op",
+        "is_inequality",
+        "has_numeric_ops",
+        "has_polynomial_structure",
+        "has_numeric_literal",
+        "_is_derivative_head",
+        "_is_time_variable",
+        "_is_derivative_division",
+        "is_derivative",
+        "find_division_variables",
+        "_collect_vars",
+        "has_rational_structure",
+        "extract_positivity_hypotheses",
+        "has_flow_gradient_structure",
+        "is_positivity",
+        "is_nonneg_product",
+        "is_linear_conservation",
+        "is_matrix_entry_equality",
+        "is_discrete_step_conservation",
+        "parse",
+        "ast_to_latex",
+        "canonical_form",
+        "_is_identity",
+        "_is_numeric_only",
+        "is_numeric_equality",
+        "statement_kind",
+    ]
+    for name in documented_names:
+        docstring = getattr(parser, name).__doc__
+        assert isinstance(docstring, str) and docstring.strip(), (
+            f"missing docstring for parser.{name}"
+        )
