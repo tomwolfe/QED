@@ -30,6 +30,24 @@
       "site": "282:8",
       "operator": "exception_handler",
       "equivalence_argument": "The `except OSError:` handler around `tmp_path.unlink()` in the `finally` block already has a body consisting solely of the single statement `pass`; replacing that body with `Pass` is a byte-identical identity, so the cleanup exception suppression and all surrounding audit behavior are unchanged."
+    },
+    {
+      "file": "axiom_audit.py",
+      "site": "80:8",
+      "operator": "swap_operands",
+      "equivalence_argument": "In `r\"['\\\"]?\" + esc + ...`, reordering the leading optional quote literal `r\"['\\\"]?\"` and `esc` is equivalent under `re.search` because the match can start after any opening quote (the trailing `['\\\"]?` consumes the closing quote) and no anchor requires matching the leading quote."
+    },
+    {
+      "file": "axiom_audit.py",
+      "site": "80:8",
+      "operator": "string_literal",
+      "equivalence_argument": "Removing the leading optional quote literal `r\"['\\\"]?\"` from the regex is equivalent under `re.search`: unanchored search starts at the theorem name after any opening quote, then the trailing optional quote consumes the closing quote before `\\s+depends on axioms`."
+    },
+    {
+      "file": "axiom_audit.py",
+      "site": "86:22",
+      "operator": "string_literal",
+      "equivalence_argument": "The same redundancy applies to the no-axioms regex: unanchored `re.search` starts at the theorem name after any opening quote and the trailing optional quote consumes the closing quote before `\\s+does not depend on any axioms`."
     }
   ]
 }
