@@ -19,7 +19,13 @@ mission:
     4. discover_statements line number search: declarations on line 1 and after
        multi-line block comments/multiple lines (exercises line_of binary
        search branches, line_idx bounds, line_idx+1), theorem vs lemma kinds,
-       namespace-qualified name and raw dotted name startswith branch, duplicate
+       namespace-qualified name and raw dotted name startswith branch (IMPORTANT:
+       to kill the `stack[-1] + "."` -> `stack[-1] + ""` string_literal
+       mutant, include a raw declaration name prefixed with the namespace
+       segment WITHOUT a dot, e.g. under namespace Outer.Inner declare raw name
+       `InnerX` or `Inner` and assert its full name is `Outer.Inner.InnerX` /
+       `Outer.Inner.Inner`, contrasting with a raw dotted `Inner.raw` case),
+       duplicate
        full name first-wins, no-:= declaration followed by another declaration
        vs at EOF (statement slices), and a normal `:=` statement.
     5. load_claims: .json suffix path (including uppercase .JSON via .lower()),
