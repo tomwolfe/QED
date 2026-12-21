@@ -33,6 +33,7 @@ from parser import (
     parse_ode,
     parse_primary,
     parse_statement_strict,
+    _strict_parse_expression_text,
 )
 
 
@@ -743,3 +744,24 @@ def test_parse_primary_unary_minus_branches_and_consumption():
     assert parse_primary(["-", "+3"], 0) == (None, 1)
     assert parse_primary(["-", "-x"], 0) == (None, 1)
     assert parse_primary(["-", "-"], 0) == (None, 1)
+
+
+def test_nested_fraction_expansion_preserves_operand_order():
+    cases = {
+        r"\frac{a+\frac{b}{c}}{d} = e": "((a + (b / c)) / d) = e",
+        r"\frac{\frac{a}{b}}{c} = d": "((a / b) / c) = d",
+    }
+    for source, expected_lean in cases.items():
+        node, _ = _assert_ok(source)
+        assert ast_to_lean(node) == expected_lean
+
+
+def test_strict_parse_expression_text_reports_exact_unexpected_token():
+    assert _strict_parse_expression_text("x + )") == (
+        None,
+        "malformed expression: unexpected token ')'",
+    )
+    assert _strict_parse_expression_text("+ x") == (
+        None,
+        "malformed expression: unexpected token 'x'",
+    )

@@ -54,6 +54,144 @@
       "site": "628:18",
       "operator": "swap_operands",
       "equivalence_argument": "Swapping the operands of `pos + 1` to `1 + pos` in the fail-closed return `return (None, pos + 1)` is identical because Python integer addition is commutative and both operands are side-effect-free, so the returned failure position is unchanged."
+    },
+    {
+      "file": "parser.py",
+      "site": "478:12",
+      "operator": "break_return",
+      "equivalence_argument": "In `_tokenize_checked`, the `break_return` operator replaces the return value expression at `return None` (the early rejection for non-whitespace text before a regex match) with the literal `None`, but this return statement's original expression is already the literal `None`, so the mutant is AST-identical and behaviorally identical for every input; it cannot change any result."
+    },
+    {
+      "file": "parser.py",
+      "site": "482:8",
+      "operator": "break_return",
+      "equivalence_argument": "In `_tokenize_checked`, the `break_return` operator replaces the return value expression at `return None` (the rejection for non-whitespace trailing text after the last regex match) with the literal `None`, but this return statement's original expression is already the literal `None`, so the mutant is AST-identical and behaviorally identical for every input; it cannot change any result."
+    },
+    {
+      "file": "parser.py",
+      "site": "639:8",
+      "operator": "break_return",
+      "equivalence_argument": "In `_parse_side`, the `break_return` operator replaces the return value expression at `return None` (the rejection of an empty tokenized side) with the literal `None`, but this return statement's original expression is already the literal `None`, so the mutant is AST-identical and behaviorally identical for every input; it cannot change any result."
+    },
+    {
+      "file": "parser.py",
+      "site": "642:8",
+      "operator": "break_return",
+      "equivalence_argument": "In `_parse_side`, the `break_return` operator replaces the return value expression at `return None` (the rejection when the side is malformed or not fully consumed) with the literal `None`, but this return statement's original expression is already the literal `None`, so the mutant is AST-identical and behaviorally identical for every input; it cannot change any result."
+    },
+    {
+      "file": "parser.py",
+      "site": "730:8",
+      "operator": "break_return",
+      "equivalence_argument": "In `ast_to_lean`, the `break_return` operator replaces the return value expression at `return None` (the guard for a `None` AST node) with the literal `None`, but this return statement's original expression is already the literal `None`, so the mutant is AST-identical and behaviorally identical for every input; it cannot change any result."
+    },
+    {
+      "file": "parser.py",
+      "site": "737:12",
+      "operator": "break_return",
+      "equivalence_argument": "In `ast_to_lean`, the `break_return` operator replaces the return value expression at `return None` (the rejection of a `Var` with an invalid or empty name) with the literal `None`, but this return statement's original expression is already the literal `None`, so the mutant is AST-identical and behaviorally identical for every input; it cannot change any result."
+    },
+    {
+      "file": "parser.py",
+      "site": "742:12",
+      "operator": "break_return",
+      "equivalence_argument": "In `ast_to_lean`, the `break_return` operator replaces the return value expression at `return None` (the rejection of a `QualifiedApp` with an invalid dotted function name) with the literal `None`, but this return statement's original expression is already the literal `None`, so the mutant is AST-identical and behaviorally identical for every input; it cannot change any result."
+    },
+    {
+      "file": "parser.py",
+      "site": "745:12",
+      "operator": "break_return",
+      "equivalence_argument": "In `ast_to_lean`, the `break_return` operator replaces the return value expression at `return None` (the rejection when a `QualifiedApp` argument cannot be rendered to Lean) with the literal `None`, but this return statement's original expression is already the literal `None`, so the mutant is AST-identical and behaviorally identical for every input; it cannot change any result."
+    },
+    {
+      "file": "parser.py",
+      "site": "752:12",
+      "operator": "break_return",
+      "equivalence_argument": "In `ast_to_lean`, the `break_return` operator replaces the return value expression at `return None` (the rejection when a `Neg` inner expression cannot be rendered to Lean) with the literal `None`, but this return statement's original expression is already the literal `None`, so the mutant is AST-identical and behaviorally identical for every input; it cannot change any result."
+    },
+    {
+      "file": "parser.py",
+      "site": "760:12",
+      "operator": "break_return",
+      "equivalence_argument": "In `ast_to_lean`, the `break_return` operator replaces the return value expression at `return None` (the rejection when a `BinOp` operand cannot be rendered to Lean) with the literal `None`, but this return statement's original expression is already the literal `None`, so the mutant is AST-identical and behaviorally identical for every input; it cannot change any result."
+    },
+    {
+      "file": "parser.py",
+      "site": "766:12",
+      "operator": "break_return",
+      "equivalence_argument": "In `ast_to_lean`, the `break_return` operator replaces the return value expression at `return None` (the rejection when a relation operand cannot be rendered to Lean) with the literal `None`, but this return statement's original expression is already the literal `None`, so the mutant is AST-identical and behaviorally identical for every input; it cannot change any result."
+    },
+    {
+      "file": "parser.py",
+      "site": "771:12",
+      "operator": "break_return",
+      "equivalence_argument": "In `ast_to_lean`, the `break_return` operator replaces the return value expression at `return None` (the rejection of an `ODE` with an invalid variable name) with the literal `None`, but this return statement's original expression is already the literal `None`, so the mutant is AST-identical and behaviorally identical for every input; it cannot change any result."
+    },
+    {
+      "file": "parser.py",
+      "site": "774:12",
+      "operator": "break_return",
+      "equivalence_argument": "In `ast_to_lean`, the `break_return` operator replaces the return value expression at `return None` (the rejection when an `ODE` right-hand side cannot be rendered to Lean) with the literal `None`, but this return statement's original expression is already the literal `None`, so the mutant is AST-identical and behaviorally identical for every input; it cannot change any result."
+    },
+    {
+      "file": "parser.py",
+      "site": "776:4",
+      "operator": "break_return",
+      "equivalence_argument": "In `ast_to_lean`, the `break_return` operator replaces the return value expression at `return None` (the fallback for an unsupported AST node type) with the literal `None`, but this return statement's original expression is already the literal `None`, so the mutant is AST-identical and behaviorally identical for every input; it cannot change any result."
+    },
+    {
+      "file": "parser.py",
+      "site": "816:4",
+      "operator": "break_return",
+      "equivalence_argument": "In `_unbalanced_delimiter_error`, the `break_return` operator replaces the return value expression at `return None` (the result when all delimiters are balanced) with the literal `None`, but this return statement's original expression is already the literal `None`, so the mutant is AST-identical and behaviorally identical for every input; it cannot change any result."
+    },
+    {
+      "file": "parser.py",
+      "site": "518:11",
+      "operator": "swap_operands",
+      "equivalence_argument": "Swapping the operands of `i + 1` to `1 + i` in `if i + 1 < len(tokens):` in `normalize_implicit_multiplication` is technically equivalent because Python integer addition is commutative and both operands are side-effect-free integers, so the bounds check is unchanged for every token list."
+    },
+    {
+      "file": "parser.py",
+      "site": "519:32",
+      "operator": "swap_operands",
+      "equivalence_argument": "Swapping the operands of `i + 1` to `1 + i` in `next_token = tokens[i + 1]` in `normalize_implicit_multiplication` is technically equivalent because Python integer addition is commutative and both operands are side-effect-free integers, so the index `i + 1` equals `1 + i` and selects the same next token."
+    },
+    {
+      "file": "parser.py",
+      "site": "612:28",
+      "operator": "swap_operands",
+      "equivalence_argument": "Swapping the operands of `pos + 1` to `1 + pos` in `if '.' in token and pos + 1 < len(tokens):` in `parse_primary` is technically equivalent because Python integer addition is commutative and both operands are side-effect-free integers, so the dotted-identifier lookahead guard is unchanged."
+    },
+    {
+      "file": "parser.py",
+      "site": "684:32",
+      "operator": "swap_operands",
+      "equivalence_argument": "Swapping the operands of `left_vars + right_vars` to `right_vars + left_vars` inside `sorted(list(set(left_vars + right_vars)))` in `parse_equation` is technically equivalent because set union is order-independent, so the set and its sorted list are identical for every pair of variable lists."
+    },
+    {
+      "file": "parser.py",
+      "site": "787:11",
+      "operator": "swap_operands",
+      "equivalence_argument": "Swapping the operands of `i + 1` to `1 + i` in `if i + 1 >= n:` in `_unsupported_latex_macro` is technically equivalent because Python integer addition is commutative and both operands are side-effect-free integers, so the trailing-backslash bounds check is unchanged."
+    },
+    {
+      "file": "parser.py",
+      "site": "789:19",
+      "operator": "swap_operands",
+      "equivalence_argument": "Swapping the operands of `i + 1` to `1 + i` in `nxt = expr[i + 1]` in `_unsupported_latex_macro` is technically equivalent because Python integer addition is commutative and both operands are side-effect-free integers, so the index `i + 1` equals `1 + i` and selects the same character after the backslash."
+    },
+    {
+      "file": "parser.py",
+      "site": "791:16",
+      "operator": "swap_operands",
+      "equivalence_argument": "Swapping the operands of `i + 2` to `2 + i` in `j = i + 2` in `_unsupported_latex_macro` is technically equivalent because Python integer addition is commutative and both operands are side-effect-free integers, so the scan start after `\\` and the first macro-name character is unchanged."
+    },
+    {
+      "file": "parser.py",
+      "site": "796:27",
+      "operator": "swap_operands",
+      "equivalence_argument": "Swapping the operands of `i + 2` to `2 + i` in the slice upper bound of `token = expr[i:i + 2]` in `_unsupported_latex_macro` is technically equivalent because Python integer addition is commutative and both operands are side-effect-free integers, so the slice covers the same two characters for a single-character macro."
     }
   ]
 }
