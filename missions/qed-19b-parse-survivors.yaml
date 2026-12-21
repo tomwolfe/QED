@@ -1,0 +1,101 @@
+mission:
+  name: qed-19b-parse-survivors
+  goal: |
+    Priority (d) qed-19b parser survivor closure, cluster 1: the parse()
+    result-dict survivors in parser.py (32 operator-v2 survivors). Add
+    behavioral tests to test_semantic_closure.py killing the non-equivalent
+    survivors, and create parser_equivalents.json with the exact documented
+    equivalent entry below. Do NOT run pytest/shell locally; edit carefully
+    and finish promptly. No commits. Do not weaken existing tests.
+
+    Survivors in parse() (parser.py lines 1367-1391):
+    - string_literal at 1367:52, 1367:66, 1367:81, 1367:99 (result dict keys
+      'type','left','right','relation' or initial values 'expression'/None);
+      add parse("x") / parse("2 + 3") expression cases asserting exact keys and
+      values: type == "expression", left is None, right is None,
+      relation is None, ode is None, free_variables list, normalized stripped.
+    - statement_deletion + string_literal: 1370:8/15 result['left'], 1371:8/15
+      result['right']: parse equality "x + 1 = 2" asserting left/right AST
+      structure via ast_to_lean or repr, type "equation", relation "=".
+    - 1373:12/19/29 result type/key 'equation': same equality test.
+    - inequality branch: 1376:19/29 type 'inequality', 1383:16/23/33 type
+      'inequality', 1384:16/23 relation key, 1377:27/37/46/56/65 rel_map
+      values, 1378:19 relation key: add parse cases for EACH of !=, <, <=, >,
+      >= (including parse_equation-success forms like "x != y", "x < y",
+      "x <= y", "x > y", "x >= y") asserting type == "inequality",
+      relation == exact operator, left/right non-None. Also cover the
+      fallback branch when parse_equation returns None but input contains an
+      operator? If needed add an input exercising lines 1381-1385 (e.g.
+      malformed/bare expression containing "!=" or "<" still classified by
+      parse()'s fallback) asserting type "inequality" and relation operator.
+    - ODE branch: 1389:8/15 result['ode'], 1390:8/15 result['free_variables'],
+      1391:8/15/29 result relation '=', 1388 type 'ode': parse an ODE like
+      "dA/dt = 2 * A" asserting type == "ode", ode is not None, relation
+      "=", free_variables includes expected variables, normalized preserved.
+    - 1378:55 string_literal (the default '=' in
+      rel_map.get(type(eq), '=')) is technically equivalent: for Eq the
+      branch at 1372-1374 sets relation before rel_map is used, and for every
+      non-Eq inequality node (Ne, Lt, Le, Gt, Ge) rel_map contains an entry,
+      so the default argument is never reached. Document it as an exact
+      per-entry equivalence in parser_equivalents.json with schema
+      "equivalent-mutant-registry/v1", entries list with one object:
+      {"file": "parser.py", "site": "1378:55", "operator": "string_literal",
+       "equivalence_argument": "<technical argument above>"}.
+      Keep entries exact: no wildcards, nonempty strings, file == "parser.py".
+      If you add only this one entry, ensure JSON is valid.
+
+    Use behavioral assertions on parse() public output, not source mirrors.
+    Keep tests deterministic and fast; no Lean/network.
+
+constraints:
+  - "Only modify test_semantic_closure.py and create parser_equivalents.json."
+  - "Do not commit; do not modify parser.py or other core modules; no weakened tests; exact per-entry equivalence only."
+
+git_state_guard: true
+sandbox_mode: enforce
+require_change: true
+allowed_paths:
+  - "test_semantic_closure.py"
+  - "parser_equivalents.json"
+  - ".ruff_cache/**"
+  - ".pytest_cache/**"
+  - ".mypy_cache/**"
+  - "**/__pycache__/**"
+forbidden_paths: [".git/**", ".tether/**"]
+verification:
+  clean_room: true
+  commands:
+    - "python3 -m py_compile parser.py axiom_audit.py claim_binding.py agentic_pipeline.py artifact_guard.py"
+    - "python3 -m pytest test_semantic_closure.py test_parser_mutation.py test_semantic_binding.py test_axiom_audit.py test_pipeline.py test_claim_binding_termination.py test_parser_termination.py -q -p no:cacheprovider"
+    - "python3 -c \"import json,pathlib; p=pathlib.Path('parser_equivalents.json'); d=json.loads(p.read_text()); assert d.get('schema')=='equivalent-mutant-registry/v1'; e=d.get('entries'); assert isinstance(e,list) and len(e)==1; x=e[0]; assert x['file']=='parser.py' and x['site']=='1378:55' and x['operator']=='string_literal' and isinstance(x['equivalence_argument'],str) and x['equivalence_argument'].strip(); print('REGISTRY OK')\""
+  probes:
+    - command: "python3 -m pytest test_semantic_closure.py -q -p no:cacheprovider"
+      contains: "passed"
+  timeout_seconds: 900
+  auto_probes:
+    enabled: false
+review:
+  enabled: true
+  required: true
+  adapter: command
+  retry_on_rejection: false
+recovery:
+  max_attempts: 2
+budget:
+  max_wall_seconds: 1200
+  max_sends: 6
+adapter: opencode
+required_model: opencode-go/deepseek-v4.1-flash
+adapters:
+  opencode:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: "600"
+    timeout_seconds: 600
+  command:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: "600"
+    timeout_seconds: 600
