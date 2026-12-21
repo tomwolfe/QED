@@ -717,3 +717,582 @@ def test_axiom_audit_main_cli_paths(tmp_path, monkeypatch, capsys) -> None:
     captured = capsys.readouterr()
     assert '"ok": false' in captured.out
     assert "AXIOM AUDIT FAILED: bad_reason" in captured.err
+
+
+# ---------------------------------------------------------------------------
+# axiom_audit.py operator-v2 survivor hardening tests.
+# ---------------------------------------------------------------------------
+
+def test_axiom_audit_docstrings_and_allowed_axioms_exact() -> None:
+    import axiom_audit as aa
+    assert aa.__doc__ and aa.__doc__.strip()
+    for name in (
+        "_default_lean_env",
+        "discover_declarations",
+        "parse_axiom_reports",
+        "check_reports",
+        "audit_file",
+    ):
+        doc = getattr(aa, name).__doc__
+        assert doc and doc.strip()
+    assert isinstance(aa.ALLOWED_AXIOMS, frozenset)
+    assert aa.ALLOWED_AXIOMS == frozenset(
+        {"propext", "Classical.choice", "Quot.sound"}
+    )
+
+
+def test_default_lean_env_exact_parts_and_prev_path(tmp_path, monkeypatch) -> None:
+    import axiom_audit as aa
+    root = tmp_path / "repo"
+    base = root / ".lake" / "build" / "lib" / "lean"
+    p1 = root / ".lake" / "packages" / "alpha" / ".lake" / "build" / "lib" / "lean"
+    p2 = root / ".lake" / "packages" / "zeta" / ".lake" / "build" / "lib" / "lean"
+    skip_pkg = root / ".lake" / "packages" / "beta"
+    base.mkdir(parents=True)
+    p1.mkdir(parents=True)
+    p2.mkdir(parents=True)
+    skip_pkg.mkdir(parents=True)
+    expected = [str(base), str(p1), str(p2)]
+
+    monkeypatch.delenv("LEAN_PATH", raising=False)
+    env = aa._default_lean_env(root)
+    assert env["LEAN_PATH"] == aa.os.pathsep.join(expected)
+
+    monkeypatch.setenv("LEAN_PATH", "/prev/path")
+    env_prev = aa._default_lean_env(root)
+    assert env_prev["LEAN_PATH"] == aa.os.pathsep.join(
+        expected + ["/prev/path"]
+    )
+
+
+def test_parse_axiom_reports_regexes_and_check_reports_exact_violations() -> None:
+    output = (
+        "'quoted' depends on axioms: [Quot.sound, propext, Quot.sound]\n"
+        "unquoted depends on axioms: [Classical.choice,  propext ]\n"
+        '"double" does not depend on any axioms\n'
+        "noax does not depend on any axioms\n"
+    )
+    reports, missing = parse_axiom_reports(
+        output, ["quoted", "unquoted", "double", "noax", "absent"]
+    )
+    assert reports == {
+        "quoted": ["Quot.sound", "propext"],
+        "unquoted": ["Classical.choice", "propext"],
+        "double": [],
+        "noax": [],
+    }
+    assert missing == ["absent"]
+
+    violations = check_reports(
+        {
+            "a": ["propext", "evil"],
+            "s": ["sorryAx"],
+            "ok": ["Classical.choice", "Quot.sound", "propext"],
+        },
+        ["a", "s", "ok", "gone"],
+    )
+    assert violations == [
+        "unapproved_axiom:a:evil",
+        "sorry_dependent:s:sorryAx",
+        "missing_report:gone",
+    ]
+    assert check_reports({"ok": ["propext"]}, ["ok"]) == []
+
+
+def test_toolchain_version_timeout_argument_and_failures(
+        monkeypatch, tmp_path) -> None:
+    import subprocess
+    import types
+    import axiom_audit as aa
+    calls = []
+
+    def fake_run(cmd, **kwargs):
+        calls.append((cmd, kwargs))
+        return types.SimpleNamespace(
+            returncode=0, stdout="  Lean 4.99 \n", stderr="ignored"
+        )
+
+    monkeypatch.setattr(aa.subprocess, "run", fake_run)
+    assert aa._toolchain_version(tmp_path, ["lean"], {"E": "1"}) == "Lean 4.99"
+    assert calls[0][0] == ["lean", "--version"]
+    assert calls[0][1]["timeout"] == 120
+    assert calls[0][1]["cwd"] == str(tmp_path)
+    assert calls[0][1]["capture_output"] is True
+    assert calls[0][1]["text"] is True
+    assert calls[0][1]["env"] == {"E": "1"}
+
+    monkeypatch.setattr(
+        aa.subprocess, "run",
+        lambda *a, **k: types.SimpleNamespace(
+            returncode=0, stdout="", stderr=" fallback \n"
+        ),
+    )
+    assert aa._toolchain_version(tmp_path, ["lean"], {}) == "fallback"
+
+    monkeypatch.setattr(
+        aa.subprocess, "run",
+        lambda *a, **k: types.SimpleNamespace(
+            returncode=1, stdout="x", stderr="y"
+        ),
+    )
+    assert aa._toolchain_version(tmp_path, ["lean"], {}) is None
+
+    for exc in (
+        OSError("bad"),
+        subprocess.TimeoutExpired(cmd=["lean"], timeout=120),
+    ):
+        def raiser(*a, _exc=exc, **k):
+            raise _exc
+        monkeypatch.setattr(aa.subprocess, "run", raiser)
+        assert aa._toolchain_version(tmp_path, ["lean"], {}) is None
+
+
+def test_audit_file_shape_and_instrumentation_with_mocked_compile(
+        tmp_path, monkeypatch) -> None:
+    import hashlib
+    import types
+    import axiom_audit as aa
+    from claim_binding import discover_statements
+
+    source = "theorem t : 1 = 1 := rfl\n"
+    target = tmp_path / "Shape.lean"
+    target.write_text(source, encoding="utf-8")
+    monkeypatch.setattr(aa, "_toolchain_version", lambda *a, **k: "Lean test")
+    seen = {}
+
+    def fake_run(cmd, **kwargs):
+        assert cmd[0] == "lean"
+        tmp = Path(cmd[1])
+        seen["path"] = tmp
+        seen["content"] = tmp.read_bytes().decode("utf-8")
+        seen["bytes"] = tmp.read_bytes()
+        seen["kwargs"] = kwargs
+        return types.SimpleNamespace(
+            returncode=0,
+            stdout="'t' depends on axioms: [propext]\n",
+            stderr="",
+        )
+
+    monkeypatch.setattr(aa.subprocess, "run", fake_run)
+    result = audit_file(
+        target,
+        repo_root=tmp_path,
+        lean_cmd=["lean"],
+        lean_env={"X": "1"},
+        timeout=42,
+    )
+    expected_instrumented = source + "\n" + "#print axioms t\n"
+    assert seen["content"] == expected_instrumented
+    assert seen["bytes"] == expected_instrumented.encode("utf-8")
+    assert seen["path"].name.startswith(".axiom_audit_")
+    assert seen["path"].name.endswith(".lean")
+    assert seen["path"].parent == target.resolve().parent
+    assert seen["kwargs"]["timeout"] == 42
+    assert seen["kwargs"]["cwd"] == str(tmp_path.resolve())
+    assert seen["kwargs"]["env"] == {"X": "1"}
+    assert seen["kwargs"]["text"] is True
+    assert seen["kwargs"]["capture_output"] is True
+    assert not seen["path"].exists()
+
+    assert set(result) == {
+        "file",
+        "sha256",
+        "lean_cmd",
+        "toolchain",
+        "allowed_axioms",
+        "declarations",
+        "statements",
+        "statement_hashes",
+        "reports",
+        "violations",
+        "ok",
+        "compile_exit_code",
+        "compile_output_tail",
+        "missing_reports",
+    }
+    assert result["file"] == str(target.resolve())
+    assert result["sha256"] == hashlib.sha256(
+        source.encode("utf-8")
+    ).hexdigest()
+    assert result["lean_cmd"] == ["lean"]
+    assert result["toolchain"] == "Lean test"
+    assert result["allowed_axioms"] == sorted(ALLOWED_AXIOMS)
+    assert result["declarations"] == ["t"]
+    statements = discover_statements(source)
+    assert result["statements"] == statements
+    assert result["statement_hashes"] == {
+        name: rec["statement_hash"] for name, rec in statements.items()
+    }
+    assert result["reports"] == {"t": ["propext"]}
+    assert result["missing_reports"] == []
+    assert result["violations"] == []
+    assert result["compile_exit_code"] == 0
+    assert result["compile_output_tail"] == "'t' depends on axioms: [propext]\n"
+    assert result["ok"] is True
+
+
+def test_audit_file_no_declarations_shape_and_write_json(
+        tmp_path, monkeypatch) -> None:
+    import hashlib
+    import json
+    import axiom_audit as aa
+
+    source = "def x := 1\n"
+    target = tmp_path / "Empty.lean"
+    target.write_text(source, encoding="utf-8")
+    out = tmp_path / "out" / "audit.json"
+    monkeypatch.setattr(aa, "_toolchain_version", lambda *a, **k: "Lean test")
+
+    def no_compile(*a, **k):
+        raise AssertionError("compile must not run with no declarations")
+
+    monkeypatch.setattr(aa.subprocess, "run", no_compile)
+    result = audit_file(
+        target,
+        repo_root=tmp_path,
+        lean_cmd=["lean"],
+        lean_env={},
+        write_json=out,
+    )
+    assert set(result) == {
+        "file",
+        "sha256",
+        "lean_cmd",
+        "toolchain",
+        "allowed_axioms",
+        "declarations",
+        "statements",
+        "statement_hashes",
+        "reports",
+        "violations",
+        "ok",
+    }
+    assert result["file"] == str(target.resolve())
+    assert result["sha256"] == hashlib.sha256(source.encode("utf-8")).hexdigest()
+    assert result["lean_cmd"] == ["lean"]
+    assert result["toolchain"] == "Lean test"
+    assert result["allowed_axioms"] == sorted(ALLOWED_AXIOMS)
+    assert result["declarations"] == []
+    assert result["statements"] == {}
+    assert result["statement_hashes"] == {}
+    assert result["reports"] == {}
+    assert result["violations"] == ["no_declarations"]
+    assert result["ok"] is False
+    assert out.read_text(encoding="utf-8") == (
+        json.dumps(result, indent=2, sort_keys=True) + "\n"
+    )
+
+
+def test_audit_file_expected_claims_bindings_and_mismatches(
+        tmp_path, monkeypatch) -> None:
+    import types
+    import axiom_audit as aa
+    from claim_binding import statement_hash
+
+    source = (
+        "theorem a : 1 = 1 := rfl\n"
+        "theorem b : 2 = 2 := rfl\n"
+        "theorem c : 3 = 3 := rfl\n"
+        "theorem drift_t : 2 = 2 := rfl\n"
+    )
+    target = tmp_path / "Claims.lean"
+    target.write_text(source, encoding="utf-8")
+    hash_a = statement_hash("theorem a : 1 = 1")
+    hash_c = statement_hash("theorem c : 3 = 3")
+    hash_drift = statement_hash("theorem drift_t : 1 = 1")
+    hash_missing = statement_hash("theorem missing : 1 = 1")
+    monkeypatch.setattr(aa, "_toolchain_version", lambda *a, **k: "Lean test")
+
+    def fake_run(cmd, **kwargs):
+        return types.SimpleNamespace(
+            returncode=0,
+            stdout=(
+                "'a' does not depend on any axioms\n"
+                "'b' does not depend on any axioms\n"
+                "'c' does not depend on any axioms\n"
+                "'drift_t' does not depend on any axioms\n"
+            ),
+            stderr="",
+        )
+
+    monkeypatch.setattr(aa.subprocess, "run", fake_run)
+    result = audit_file(
+        target,
+        repo_root=tmp_path,
+        lean_cmd=["lean"],
+        lean_env={},
+        expected_claims={
+            "a": {"claim_id": "C-A", "statement_hash": hash_a},
+            "c": hash_c,
+            "drift_t": {"statement_hash": hash_drift},
+            "missing": {"claim_id": "C-M", "statement_hash": hash_missing},
+        },
+    )
+    assert result["expected_claims"] == {
+        "a": hash_a,
+        "c": hash_c,
+        "drift_t": hash_drift,
+        "missing": hash_missing,
+    }
+    statements = result["statements"]
+    assert result["claim_bindings"] == [
+        {
+            "claim_id": "C-A",
+            "theorem": "a",
+            "expected_statement_hash": hash_a,
+            "actual_statement_hash": statements["a"]["statement_hash"],
+            "statement_hash_ok": True,
+        },
+        {
+            "claim_id": None,
+            "theorem": "c",
+            "expected_statement_hash": hash_c,
+            "actual_statement_hash": statements["c"]["statement_hash"],
+            "statement_hash_ok": True,
+        },
+        {
+            "claim_id": None,
+            "theorem": "drift_t",
+            "expected_statement_hash": hash_drift,
+            "actual_statement_hash": statements["drift_t"]["statement_hash"],
+            "statement_hash_ok": False,
+        },
+        {
+            "claim_id": "C-M",
+            "theorem": "missing",
+            "expected_statement_hash": hash_missing,
+            "actual_statement_hash": None,
+            "statement_hash_ok": False,
+        },
+    ]
+    assert result["violations"] == [
+        "statement_drift:drift_t",
+        "missing_claim:missing",
+        "unclaimed_theorem:b",
+    ]
+    assert result["ok"] is False
+
+
+def test_audit_file_forbidden_tokens_and_output_tail_truncation(
+        tmp_path, monkeypatch) -> None:
+    import types
+    import axiom_audit as aa
+
+    source = (
+        "theorem t : 1 = 1 := by sorry\n"
+        "theorem u : 1 = 1 := by admit\n"
+    )
+    target = tmp_path / "Tokens.lean"
+    target.write_text(source, encoding="utf-8")
+    monkeypatch.setattr(aa, "_toolchain_version", lambda *a, **k: "Lean test")
+
+    def fake_run(cmd, **kwargs):
+        return types.SimpleNamespace(
+            returncode=0,
+            stdout=(
+                "'t' does not depend on any axioms\n"
+                "'u' does not depend on any axioms\n"
+            ),
+            stderr="",
+        )
+
+    monkeypatch.setattr(aa.subprocess, "run", fake_run)
+    result = audit_file(
+        target, repo_root=tmp_path, lean_cmd=["lean"], lean_env={}
+    )
+    assert result["violations"] == ["forbidden_source_tokens:admit,sorry"]
+    assert result["ok"] is False
+
+    long_output = "x" * 5000 + "\n" + (
+        "'t' does not depend on any axioms\n"
+    )
+    monkeypatch.setattr(
+        aa.subprocess, "run",
+        lambda *a, **k: types.SimpleNamespace(
+            returncode=0, stdout=long_output, stderr=""
+        ),
+    )
+    result_tail = audit_file(
+        target, repo_root=tmp_path, lean_cmd=["lean"], lean_env={}
+    )
+    assert len(result_tail["compile_output_tail"]) == 4000
+    assert result_tail["compile_output_tail"] == long_output[-4000:]
+
+
+def test_audit_file_compile_error_and_exit_violations(
+        tmp_path, monkeypatch) -> None:
+    import types
+    import axiom_audit as aa
+
+    target = tmp_path / "Broken.lean"
+    target.write_text("theorem t : 1 = 1 := rfl\n", encoding="utf-8")
+    monkeypatch.setattr(aa, "_toolchain_version", lambda *a, **k: "Lean test")
+    stdout = "'t' does not depend on any axioms\n error: boom\n"
+
+    def fake_run(cmd, **kwargs):
+        return types.SimpleNamespace(returncode=2, stdout=stdout, stderr="")
+
+    monkeypatch.setattr(aa.subprocess, "run", fake_run)
+    result = audit_file(
+        target, repo_root=tmp_path, lean_cmd=["lean"], lean_env={}
+    )
+    assert result["compile_exit_code"] == 2
+    assert result["compile_output_tail"] == stdout[-4000:]
+    assert result["violations"] == [
+        "compile_failed:exit_2",
+        "compile_error_in_output",
+    ]
+    assert result["ok"] is False
+
+
+def test_audit_file_compile_timeout_oserror_and_unlink_failure(
+        tmp_path, monkeypatch) -> None:
+    import subprocess
+    import types
+    import axiom_audit as aa
+
+    target = tmp_path / "X.lean"
+    target.write_text("theorem t : 1 = 1 := rfl\n", encoding="utf-8")
+    monkeypatch.setattr(aa, "_toolchain_version", lambda *a, **k: "Lean test")
+
+    def raise_timeout(*a, **k):
+        raise subprocess.TimeoutExpired(cmd=["lean"], timeout=5)
+
+    monkeypatch.setattr(aa.subprocess, "run", raise_timeout)
+    timed = audit_file(
+        target, repo_root=tmp_path, lean_cmd=["lean"], lean_env={}
+    )
+    assert timed["compile_exit_code"] is None
+    assert "compile_timeout" in timed["violations"]
+    assert timed["reports"] == {}
+    assert timed["missing_reports"] == ["t"]
+    assert timed["violations"] == ["compile_timeout"]
+    assert timed["ok"] is False
+
+    def raise_oserror(*a, **k):
+        raise OSError("boom")
+
+    monkeypatch.setattr(aa.subprocess, "run", raise_oserror)
+    oserr = audit_file(
+        target, repo_root=tmp_path, lean_cmd=["lean"], lean_env={}
+    )
+    assert oserr["compile_exit_code"] is None
+    assert "compile_failed:oserror:boom" in oserr["violations"]
+    assert oserr["violations"] == [
+        "compile_failed:oserror:boom",
+        "missing_report:t",
+    ]
+    assert oserr["ok"] is False
+
+    def fake_ok_run(cmd, **kwargs):
+        return types.SimpleNamespace(
+            returncode=0,
+            stdout="'t' does not depend on any axioms\n",
+            stderr="",
+        )
+
+    monkeypatch.setattr(aa.subprocess, "run", fake_ok_run)
+
+    def raise_unlink(self, *a, **k):
+        raise OSError("cleanup denied")
+
+    monkeypatch.setattr(aa.Path, "unlink", raise_unlink)
+    cleaned = audit_file(
+        target, repo_root=tmp_path, lean_cmd=["lean"], lean_env={}
+    )
+    assert cleaned["ok"] is True
+    assert cleaned["reports"] == {"t": []}
+    assert cleaned["violations"] == []
+
+
+def test_maybe_write_none_and_nested_json(tmp_path) -> None:
+    import json
+    import axiom_audit as aa
+
+    assert aa._maybe_write(None, {"a": 1}) is None
+    out = tmp_path / "nested" / "deeper" / "out.json"
+    assert not out.parent.exists()
+    payload = {"z": 1, "a": {"b": [1, 2]}}
+    aa._maybe_write(out, payload)
+    assert out.parent.is_dir()
+    text = out.read_text(encoding="utf-8")
+    assert text.endswith("\n")
+    assert text == json.dumps(payload, indent=2, sort_keys=True) + "\n"
+    assert json.loads(text) == payload
+
+
+def test_axiom_audit_main_cli_exact_messages(
+        tmp_path, monkeypatch, capsys) -> None:
+    import json
+    import axiom_audit as aa
+
+    lean = tmp_path / "A.lean"
+    lean.write_text("theorem t : 1 = 1 := rfl\n", encoding="utf-8")
+
+    unreadable = tmp_path / "missing-claims.json"
+    assert aa.main([str(lean), "--claims-file", str(unreadable)]) == 1
+    assert (
+        "AXIOM AUDIT FAILED: claims binding error:"
+        in capsys.readouterr().err
+    )
+
+    invalid = tmp_path / "invalid.json"
+    invalid.write_text('{"claims": "not-list"}', encoding="utf-8")
+    assert aa.main([str(lean), "--claims-file", str(invalid)]) == 1
+    assert (
+        "AXIOM AUDIT FAILED: claims binding error:"
+        in capsys.readouterr().err
+    )
+
+    no_match = tmp_path / "no-match.json"
+    no_match.write_text(
+        json.dumps({"claims": [{
+            "claim_id": "C0",
+            "theorem": "t",
+            "source": str(tmp_path / "Other.lean"),
+        }]}),
+        encoding="utf-8",
+    )
+    assert aa.main([str(lean), "--claims-file", str(no_match)]) == 1
+    assert "no registered claim matches" in capsys.readouterr().err
+
+    dup = tmp_path / "dup.json"
+    dup.write_text(
+        json.dumps({"claims": [
+            {"claim_id": "C1", "theorem": "t", "source": str(lean)},
+            {"claim_id": "C1", "theorem": "u", "source": str(lean)},
+        ]}),
+        encoding="utf-8",
+    )
+    assert aa.main(
+        [str(lean), "--claims-file", str(dup), "--claim-id", "C1"]
+    ) == 1
+    assert (
+        "claim-id did not resolve to exactly one claim (2 matched)"
+        in capsys.readouterr().err
+    )
+
+    monkeypatch.setattr(aa, "audit_file", lambda *a, **k: {
+        "ok": False,
+        "declarations": ["t"],
+        "violations": ["bad_one", "bad_two"],
+        "reports": {},
+    })
+    assert aa.main([str(lean)]) == 1
+    assert (
+        capsys.readouterr().err.strip()
+        == "AXIOM AUDIT FAILED: bad_one; bad_two"
+    )
+
+    monkeypatch.setattr(aa, "audit_file", lambda *a, **k: {
+        "ok": True,
+        "declarations": ["t", "u"],
+        "violations": [],
+        "reports": {},
+    })
+    assert aa.main([str(lean)]) == 0
+    out = capsys.readouterr().out
+    assert (
+        f"AXIOM AUDIT OK: 2 theorem(s), axioms within {sorted(ALLOWED_AXIOMS)}"
+        in out
+    )
