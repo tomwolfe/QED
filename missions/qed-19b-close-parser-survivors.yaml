@@ -6,25 +6,24 @@ mission:
     pytest/shell locally; edit carefully and finish promptly. No commits. Do
     not weaken existing tests or modify parser.py.
 
-    A. parser_equivalents.json: preserve existing 51 entries and append one
-    exact entry:
-      file "parser.py", site "404:21", operator "string_literal",
-      equivalence_argument explaining: in nested _split_chain, replacing the
-      first ' * ' separator with "" returns `num + "" + ' * '.join(letters)`
-      (e.g. "3x * y * z" for "3xyz"), but the subsequent while-changed digit/
-      letter normalization loop in normalize_implicit_multiplication_expression
-      applies regex `(?<![A-Za-z0-9_\\])(\d)([a-zA-Z]) -> \1 * \2` until fixed
-      point, which re-inserts the missing separator between the leading digit
-      and the first letter; since the remaining letters are already separated
-      by ' * ', the final result is identical for every input. No wildcards.
+    A. Do NOT add any equivalence entry for 404:21; parser_equivalents.json
+    must keep its existing 51 entries unchanged.
 
-    B. test_semantic_closure.py: add one behavioral test killing the
-    _unsupported_latex_macro `j += 1 -> j += 2` survivor at 793:21.
-      assert parser._unsupported_latex_macro("\\\\ab c") ==
-      "unsupported LaTeX macro '\\\\ab'" (with j+=2 the scan overshoots the
-      non-alpha space and swallows the trailing c into the token, producing a
-      different error). Also assert parser._unsupported_latex_macro("\\\\ab") ==
-      "unsupported LaTeX macro '\\\\ab'" and supported "\\\\frac{a}{b}" is None.
+    B. test_semantic_closure.py: add behavioral tests killing BOTH last
+    non-equivalent survivors:
+      1) _split_chain string_literal at 404:21: assert
+         normalize_implicit_multiplication_expression("12xyz") ==
+         "12 * x * y * z" and normalize_implicit_multiplication_expression("3xyz") ==
+         "3 * x * y * z" (multi-digit input exposes the missing separator after
+         the digit run; single-digit was masked by the later loop, multi-digit
+         is not because the negative lookbehind blocks insertion after the
+         second digit).
+      2) _unsupported_latex_macro `j += 1 -> j += 2` survivor at 793:21:
+         assert parser._unsupported_latex_macro("\\\\ab c") ==
+         "unsupported LaTeX macro '\\\\ab'" (with j+=2 the scan overshoots the
+         non-alpha space and swallows the trailing c into the token, producing
+         a different error). Also assert parser._unsupported_latex_macro("\\\\ab") ==
+         "unsupported LaTeX macro '\\\\ab'" and supported "\\\\frac{a}{b}" is None.
 
 constraints:
   - "Only modify parser_equivalents.json and test_semantic_closure.py; do not commit; do not modify parser.py; preserve existing registry entries; no wildcards; no weakened tests."
@@ -45,7 +44,7 @@ verification:
   commands:
     - "python3 -m py_compile parser.py axiom_audit.py claim_binding.py agentic_pipeline.py artifact_guard.py"
     - "python3 -m pytest test_semantic_closure.py test_parser_mutation.py test_semantic_binding.py test_axiom_audit.py test_pipeline.py test_claim_binding_termination.py test_parser_termination.py -q -p no:cacheprovider"
-    - "python3 -c \"import json,pathlib; d=json.loads(pathlib.Path('parser_equivalents.json').read_text()); assert d.get('schema')=='equivalent-mutant-registry/v1'; e=d['entries']; keys={(x['file'],x['site'],x['operator']) for x in e}; assert ('parser.py','404:21','string_literal') in keys; assert len(e)>=52; assert all(isinstance(x.get('equivalence_argument'),str) and x['equivalence_argument'].strip() for x in e); assert len(keys)==len(e); assert all('*' not in x['site'] and '?' not in x['site'] for x in e); print('REGISTRY OK',len(e))\""
+    - "python3 -c \"import json,pathlib; d=json.loads(pathlib.Path('parser_equivalents.json').read_text()); assert d.get('schema')=='equivalent-mutant-registry/v1'; e=d['entries']; keys={(x['file'],x['site'],x['operator']) for x in e}; assert ('parser.py','404:21','string_literal') not in keys; assert len(e)==51; assert all(isinstance(x.get('equivalence_argument'),str) and x['equivalence_argument'].strip() for x in e); assert len(keys)==len(e); assert all('*' not in x['site'] and '?' not in x['site'] for x in e); print('REGISTRY OK',len(e))\""
   probes:
     - command: "python3 -m pytest test_semantic_closure.py -q -p no:cacheprovider"
       contains: "passed"
