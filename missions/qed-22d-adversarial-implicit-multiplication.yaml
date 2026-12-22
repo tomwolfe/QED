@@ -1,0 +1,81 @@
+mission:
+  name: qed-22d-adversarial-implicit-multiplication
+  goal: |
+    Phase E: small real-Lean adversarial mission for implicit_multiplication.
+    Add test_adversarial_implicit_multiplication.py in the QED repository.
+    Do not commit and do not modify product modules or existing tests.
+
+    Requirements:
+    - Use the real Lean toolchain only; no monkeypatching of subprocess,
+      compiler, oracle, or Lean paths; keep trace/artifact outputs under
+      pytest tmp_path; bound runs with max_iterations=5.
+    - Do NOT search for, chdir to, or depend on any host/home checkout or a
+      gitignored cache directory.
+    - Parse/normalize checks: "2ab = 2 * a * b", "3xyz = 3 * x * y * z", and
+      "a(x + y) = a * x + a * y" must parse to canonical multiplication ASTs
+      (free vars include a, b / x, y, z and NOT an identifier "ab" or "xyz");
+      ast_to_lean/canonical forms must express explicit products, and
+      input_ast_hash must equal sha256(canonical_form(node)) and differ from
+      the hash of the plain variable statement "ab = 0".
+    - Real Lean pipeline run on "2ab = 2 * a * b": assert success True, no
+      sorry/sorryAx in lean_code, proof_sha256 == sha256(lean_code),
+      statement_hash == sha256(statement_canonical), input_ast_hash bound,
+      binders match theorem header, lean_elaborated_statement nonempty with
+      matching lean_elaborated_statement_hash, and axiom_report passes
+      _validate_clean_axiom_report.
+    - Also run "a(x + y) = a * x + a * y" through the real pipeline and
+      enforce the same binding invariants if it succeeds; if it does not
+      succeed in an environment without Mathlib, assert it fails closed with
+      no sorry/sorryAx and still verify the pure AST/canonical/hash binding
+      above.
+
+constraints:
+  - "Only create test_adversarial_implicit_multiplication.py; do not modify product modules or existing tests; do not commit; real Lean only; no host checkout lookup."
+
+git_state_guard: true
+sandbox_mode: enforce
+require_change: true
+allowed_paths:
+  - "test_adversarial_implicit_multiplication.py"
+  - ".ruff_cache/**"
+  - ".pytest_cache/**"
+  - ".mypy_cache/**"
+  - "**/__pycache__/**"
+forbidden_paths: [".git/**", ".tether/**"]
+verification:
+  clean_room: true
+  commands:
+    - "python3 -m pytest test_adversarial_implicit_multiplication.py -q -p no:cacheprovider"
+    - "python3 -m py_compile agentic_pipeline.py parser.py axiom_audit.py claim_binding.py artifact_guard.py"
+    - "python3 -m pytest test_axiom_audit.py test_semantic_closure.py test_semantic_binding.py test_parser_mutation.py -q -p no:cacheprovider"
+  probes:
+    - command: "python3 -m pytest test_adversarial_implicit_multiplication.py -q -p no:cacheprovider"
+      contains: "passed"
+  timeout_seconds: 1200
+  auto_probes:
+    enabled: false
+review:
+  enabled: true
+  required: true
+  adapter: command
+  retry_on_rejection: false
+recovery:
+  max_attempts: 2
+budget:
+  max_wall_seconds: 1800
+  max_sends: 8
+adapter: opencode
+required_model: opencode-go/deepseek-v4.1-flash
+adapters:
+  opencode:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: "1200"
+    timeout_seconds: 1200
+  command:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: "1200"
+    timeout_seconds: 1200
