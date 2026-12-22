@@ -1,0 +1,88 @@
+mission:
+  name: qed-22b2-adversarial-symbolic-denominator
+  goal: |
+    Phase E: small real-Lean adversarial mission for symbolic_denominator.
+    Add test_adversarial_symbolic_denominator.py in the QED repository. Do
+    not commit and do not modify product modules or existing tests.
+
+    Requirements:
+    - Use the real Lean toolchain with no monkeypatching of subprocess,
+      compiler, oracle, or Lean paths; keep trace/artifact files under
+      pytest tmp_path and bound runs with max_iterations=5.
+    - CRITICAL reproducibility: do NOT search for, chdir to, or depend on
+      any other checkout, home-directory QED repo, host path, or gitignored
+      .lake cache. Detect availability solely through the existing pipeline
+      attribute `pipeline.use_mathlib` inside the clean-room checkout, which
+      legitimately falls back to False when .lake is absent.
+    - Verify every required binding on a successful real proof:
+      result["success"] is True; no "sorry"/"sorryAx" in lean_code;
+      input_ast_hash == sha256(canonical_form(parse_statement_strict(input)
+      node)); statement_hash == sha256(statement_canonical); proof_sha256 ==
+      sha256(lean_code); binders matches theorem header; lean_elaborated_statement
+      nonempty and lean_elaborated_statement_hash == sha256(lean_elaborated_statement);
+      axiom_report passes _validate_clean_axiom_report.
+    - Real-Lean symbolic-denominator case: use a true identity with symbolic
+      denominator, e.g. "(x + 1) / y = x / y + 1 / y". Construct a probe
+      LeanAgenticPipeline(use_mathlib=True) to check `probe.use_mathlib`:
+      * If True: run the pipeline and assert success True with all binding
+        checks above and assert the binders/positivity_assumptions carry the
+        denominator positivity hypothesis (y > 0 / 0 < y).
+      * If False (the normal clean-room state without gitignored cache): run
+        the pipeline and assert it fails closed (success False) with no sorry
+        in any generated lean_code, instead of proving a weakened statement.
+    - Also assert pure AST binding always: parse_statement_strict(case) yields
+      the canonical form and a nonempty sha256 input_ast_hash via
+      build_statement_binding, and the unprovable open equation "x / y = z"
+      never reports success True with no sorry.
+    - Do not create any fallback to a host checkout. Keep runtime bounded.
+
+constraints:
+  - "Only create test_adversarial_symbolic_denominator.py; do not modify product modules or existing tests; do not commit; real Lean only."
+
+git_state_guard: true
+sandbox_mode: enforce
+require_change: true
+allowed_paths:
+  - "test_adversarial_symbolic_denominator.py"
+  - ".ruff_cache/**"
+  - ".pytest_cache/**"
+  - ".mypy_cache/**"
+  - "**/__pycache__/**"
+forbidden_paths: [".git/**", ".tether/**"]
+verification:
+  clean_room: true
+  commands:
+    - "python3 -m pytest test_adversarial_symbolic_denominator.py -q -p no:cacheprovider"
+    - "python3 -m py_compile agentic_pipeline.py parser.py axiom_audit.py claim_binding.py artifact_guard.py"
+    - "python3 -m pytest test_axiom_audit.py test_semantic_closure.py test_semantic_binding.py test_parser_mutation.py -q -p no:cacheprovider"
+  probes:
+    - command: "python3 -m pytest test_adversarial_symbolic_denominator.py -q -p no:cacheprovider"
+      contains: "passed"
+  timeout_seconds: 1200
+  auto_probes:
+    enabled: false
+review:
+  enabled: true
+  required: true
+  adapter: command
+  retry_on_rejection: false
+recovery:
+  max_attempts: 2
+budget:
+  max_wall_seconds: 1800
+  max_sends: 8
+adapter: opencode
+required_model: opencode-go/deepseek-v4.1-flash
+adapters:
+  opencode:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: "1200"
+    timeout_seconds: 1200
+  command:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: "1200"
+    timeout_seconds: 1200
