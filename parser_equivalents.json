@@ -234,6 +234,78 @@
       "site": "927:32",
       "operator": "string_literal",
       "equivalence_argument": "In `involves_derivative`, the `string_literal` mutation of the fallback `''` in `(expression or '').strip()` is behaviorally equivalent: for falsy `expression` (`None` or `''`), the derivative regex matches neither the empty string nor the replacement literal (and `is_ode` is unchanged), while for truthy `expression` the fallback is never used, so the boolean result is identical for every input."
+    },
+    {
+      "file": "parser.py",
+      "site": "401:28",
+      "operator": "string_literal",
+      "equivalence_argument": "In `normalize_implicit_multiplication_expression`, the string literal at 401:28 is only the forward-reference type annotation 're.Match[str]' on the nested `_split_chain` function parameter; Python evaluates annotations only for metadata and no runtime logic inspects or calls them, so replacing that annotation string with the empty string leaves `_split_chain`'s regex callback behavior, parsing, and return values identical for every input."
+    },
+    {
+      "file": "parser.py",
+      "site": "407:27",
+      "operator": "string_literal",
+      "equivalence_argument": "In `normalize_implicit_multiplication_expression`, the string literal at 407:27 is only the forward-reference type annotation 're.Match[str]' on the nested `_split_pair` function parameter; annotations are metadata unused by runtime code, so replacing the annotation with the empty string leaves `_split_pair`'s pair-splitting callback and every parsing result identical for every input."
+    },
+    {
+      "file": "parser.py",
+      "site": "408:8",
+      "operator": "statement_deletion",
+      "equivalence_argument": "In `normalize_implicit_multiplication_expression`, deleting the docstring statement at 408:8 inside nested `_split_pair` removes only documentation text; `_split_pair` has no executable statement that reads `__doc__` or the docstring, so its runtime behavior on every token and all parsing results are unchanged."
+    },
+    {
+      "file": "parser.py",
+      "site": "408:8",
+      "operator": "string_literal",
+      "equivalence_argument": "The string literal at 408:8 is the docstring of nested `_split_pair` inside `normalize_implicit_multiplication_expression`; mutating that literal to the empty string changes only the function's `__doc__` documentation attribute, which no code path reads, so executable behavior and parsing outputs are identical for every input."
+    },
+    {
+      "file": "parser.py",
+      "site": "427:12",
+      "operator": "statement_deletion",
+      "equivalence_argument": "In the first `while changed` normalization loop of `normalize_implicit_multiplication_expression`, deleting `changed = True` at 427:12 makes the loop exit after one substitution; line 424 already reset `changed = False` and the digit-letter regex inserts ' * ' between the digit and letter, permanently breaking that adjacency, while the `_WORD` lookbehind/lookahead boundaries prevent any new match at the replacement boundary, so the rule is idempotent after one pass and the resulting normalized string is identical for every input."
+    },
+    {
+      "file": "parser.py",
+      "site": "441:12",
+      "operator": "statement_deletion",
+      "equivalence_argument": "In the second `while changed` normalization loop of `normalize_implicit_multiplication_expression`, deleting `changed = True` at 441:12 makes the loop exit after one substitution; line 437 already reset `changed = False`, each lowercase pair split inserts ' * ' between the two letters (and the `dt` exception returns the pair unchanged), breaking the matched adjacency, and the `_WORD` word-boundary assertions prevent new boundary matches, so one application reaches the same fixed point and the normalized output is identical for every input."
+    },
+    {
+      "file": "parser.py",
+      "site": "669:21",
+      "operator": "string_literal",
+      "equivalence_argument": "In `parse_equation`, line 669 assigns `rel_op = '='` on the equality-detection path; the string literal at 669:21 is only used as the relation key, and mutating it to the empty string still returns the same final `Eq(left, right)` node because `rel_nodes.get(rel_op, Eq)` falls back to `Eq` for the missed key, with the same parsed left/right texts and identical free variables for every input."
+    },
+    {
+      "file": "parser.py",
+      "site": "687:17",
+      "operator": "string_literal",
+      "equivalence_argument": "In `parse_equation`, the string literal at 687:17 is the `'='` key in `rel_nodes = {'=': Eq, ...}`; on the equality path `rel_op` is `'='`, so mutating only this dict key to the empty string makes `rel_nodes.get(rel_op, Eq)` miss and fall back to `Eq`, producing the identical `Eq(left, right)` node with the same left/right texts and free variables for every input."
+    },
+    {
+      "file": "parser.py",
+      "site": "1178:11",
+      "operator": "negate_compare",
+      "equivalence_argument": "In `has_rational_structure`, the negated comparison at 1178:11 alters the special-case condition `node.op == '*' and isinstance(node.right, BinOp) and node.right.op == '/'`; that special-case early return is redundant with the recursive calls immediately below, because recursion into `node.right` reaches the `'/'` branch and applies the same symbolic-denominator `not _is_numeric_only` test when the pattern matches, and for non-matching nodes the recursion gives the same result, so changing the condition cannot alter the boolean for any AST."
+    },
+    {
+      "file": "parser.py",
+      "site": "1178:22",
+      "operator": "string_literal",
+      "equivalence_argument": "In `has_rational_structure`, the string literal at 1178:22 in the special-case comparison `node.op == '*' and isinstance(node.right, BinOp) and node.right.op == '/'` is redundant: if the special-case is skipped or its literals mutated, the recursive `has_rational_structure(node.left) or has_rational_structure(node.right)` calls still visit `node.right` and the `'/'` branch applies the identical `not _is_numeric_only(node.right)` symbolic-denominator test for matching nodes, and yield the same result for non-matching nodes, so the returned boolean is unchanged for every AST."
+    },
+    {
+      "file": "parser.py",
+      "site": "1178:82",
+      "operator": "string_literal",
+      "equivalence_argument": "In `has_rational_structure`, the string literal at 1178:82 in the special-case `node.right.op == '/'` test is redundant with recursion: a matching product node's right operand is a division that the immediately following recursive calls reach through the `'/'` branch applying the identical symbolic-denominator `not _is_numeric_only` check, while non-matching nodes take the same recursive path either way, so mutating this literal leaves the returned boolean identical for every AST."
+    },
+    {
+      "file": "parser.py",
+      "site": "1226:12",
+      "operator": "break_return",
+      "equivalence_argument": "In `has_flow_gradient_structure`'s nested `_walk`, the guard `if n is None: return False` at 1226:12 is unreachable for valid ASTNode trees because every child slot traversed by `_walk` is a non-optional ASTNode and the outer `has_flow_gradient_structure` returns False for a None root before defining or calling `_walk`; replacing that return expression `False` with `None` is therefore unobservable on every valid input."
     }
   ]
 }

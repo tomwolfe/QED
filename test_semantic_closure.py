@@ -27,13 +27,20 @@ from parser import (
     canonical_form,
     expand_latex_macros,
     extract_positivity_hypotheses,
+    has_flow_gradient_structure,
     has_rational_structure,
+    is_discrete_step_conservation,
+    normalize_implicit_multiplication,
     normalize_implicit_multiplication_expression,
     parse,
     parse_equation,
+    parse_factor,
     parse_ode,
     parse_primary,
     parse_statement_strict,
+    parse_term,
+    _expand_frac_braces,
+    _expand_latex_structures,
     _strict_parse_expression_text,
 )
 
@@ -1088,3 +1095,87 @@ def test_positivity_and_nonneg_product_accept_both_orientations():
     assert parser.is_nonneg_product(
         Le(Num(0), product_with_division)
     ) is True
+
+
+def test_expand_frac_braces_stops_after_eight_iterations():
+    s = r"\frac{a}{b}"
+    for i in range(8):
+        s = r"\frac{" + s + "}{b" + str(i + 1) + "}"
+    assert r"\frac" in _expand_frac_braces(s)
+
+
+def test_expand_latex_structures_stops_after_eight_iterations():
+    s = "x"
+    for _ in range(70):
+        s = "a^{" + s + "}"
+    result = _expand_latex_structures(s)
+    assert "^{" in result
+
+
+def test_implicit_multiplication_string_literal_survivors():
+    assert normalize_implicit_multiplication_expression("3xyz") == "3 * x * y * z"
+    assert normalize_implicit_multiplication([")", "("]) == [")", "*", "("]
+    assert normalize_implicit_multiplication(["2", "("]) == ["2", "*", "("]
+    assert normalize_implicit_multiplication(["+2", "x"]) == ["+2", "x"]
+    assert normalize_implicit_multiplication(["-2", "x"]) == ["-2", "*", "x"]
+
+
+def test_parse_term_and_parse_factor_default_position_is_zero():
+    term_node, term_pos = parse_term(["x"])
+    assert isinstance(term_node, Var) and term_node.name == "x"
+    assert term_pos == 1
+    factor_node, factor_pos = parse_factor(["x"])
+    assert isinstance(factor_node, Var) and factor_node.name == "x"
+    assert factor_pos == 1
+
+
+def test_parse_statement_strict_residual_macro_messages_and_fallback():
+    assert parse_statement_strict(r"\frac{a} = b")[2] == (
+        r"malformed LaTeX macro usage '\\frac'"
+    )
+    assert parse_statement_strict(r"a = \frac{b}")[2] == (
+        r"malformed LaTeX macro usage '\\frac'"
+    )
+    import parser
+
+    original_search = parser.re.search
+    try:
+        parser.re.search = lambda *args, **kwargs: None
+        assert parse_statement_strict(r"\frac{a} = b")[2] == (
+            r"malformed LaTeX macro usage '\\'"
+        )
+    finally:
+        parser.re.search = original_search
+
+
+def test_is_discrete_step_conservation_dt_spellings_and_nested_eq_guard():
+    assert is_discrete_step_conservation(
+        Eq(BinOp(Var("sum"), "+", Var("dt")), Var("dt"))
+    ) is True
+    assert is_discrete_step_conservation(
+        Eq(
+            BinOp(Var("d"), "*", BinOp(Var("t"), "+", Var("sum"))),
+            BinOp(Var("d"), "*", Var("t")),
+        )
+    ) is True
+    assert is_discrete_step_conservation(
+        Eq(BinOp(Var("sum"), "+", Var("x")), Var("y"))
+    ) is False
+    assert is_discrete_step_conservation(
+        Eq(Eq(Var("a"), Var("b")), Var("c"))
+    ) is False
+
+
+def test_has_flow_gradient_structure_accepts_minus_and_plus_rhs():
+    minus_node = BinOp(
+        Var("Q"),
+        "*",
+        BinOp(Var("C_a"), "-", BinOp(Var("C_b"), "/", Var("K"))),
+    )
+    plus_node = BinOp(
+        Var("Q"),
+        "*",
+        BinOp(Var("C_a"), "+", BinOp(Var("C_b"), "/", Var("K"))),
+    )
+    assert has_flow_gradient_structure(minus_node) is True
+    assert has_flow_gradient_structure(plus_node) is True
