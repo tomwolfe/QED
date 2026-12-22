@@ -1,0 +1,82 @@
+mission:
+  name: qed-22c-adversarial-binder-order
+  goal: |
+    Phase E: small real-Lean adversarial mission for binder_order. Add
+    test_adversarial_binder_order.py in the QED repository. Do not commit
+    and do not modify product modules or existing tests.
+
+    Requirements:
+    - Use the real Lean toolchain only; no monkeypatching of subprocess,
+      compiler, oracle, or Lean paths; keep all trace/artifact outputs under
+      pytest tmp_path; bound runs with max_iterations=5.
+    - Do NOT search for, chdir to, or depend on any host/home checkout or
+      gitignored cache directory. Detect Mathlib availability solely with the
+      existing pipeline.use_mathlib attribute.
+    - Test binder order determinism on "a + b = b + a" and
+      "b + a = a + b": build_statement_binding and generate_lean_code must
+      produce deterministic sorted binder order (a before b), distinct
+      canonical/input_ast_hash values for the two differently-ordered
+      statements, nonempty binders and proof/statement hashes, and an empty
+      positivity_assumptions list for pure addition.
+    - Run the real Lean pipeline on "a + b = b + a". If pipeline.use_mathlib
+      is True, assert success True and verify every bound field:
+      input_ast_hash == sha256(canonical_form(node)), statement_hash ==
+      sha256(statement_canonical), proof_sha256 == sha256(lean_code),
+      binders match the theorem header, lean_elaborated_statement nonempty and
+      its hash matches, no sorry/sorryAx, and axiom_report passes
+      _validate_clean_axiom_report. If use_mathlib is False (clean-room state
+      without cache), assert the pipeline fails closed or, if it proves
+      successfully, still verify all the same bound fields; in all cases
+      assert no sorry/sorryAx appears and a success result is never emitted
+      without valid binding metadata.
+
+constraints:
+  - "Only create test_adversarial_binder_order.py; do not modify product modules or existing tests; do not commit; real Lean only; no host checkout lookup."
+
+git_state_guard: true
+sandbox_mode: enforce
+require_change: true
+allowed_paths:
+  - "test_adversarial_binder_order.py"
+  - ".ruff_cache/**"
+  - ".pytest_cache/**"
+  - ".mypy_cache/**"
+  - "**/__pycache__/**"
+forbidden_paths: [".git/**", ".tether/**"]
+verification:
+  clean_room: true
+  commands:
+    - "python3 -m pytest test_adversarial_binder_order.py -q -p no:cacheprovider"
+    - "python3 -m py_compile agentic_pipeline.py parser.py axiom_audit.py claim_binding.py artifact_guard.py"
+    - "python3 -m pytest test_axiom_audit.py test_semantic_closure.py test_semantic_binding.py test_parser_mutation.py -q -p no:cacheprovider"
+  probes:
+    - command: "python3 -m pytest test_adversarial_binder_order.py -q -p no:cacheprovider"
+      contains: "passed"
+  timeout_seconds: 1200
+  auto_probes:
+    enabled: false
+review:
+  enabled: true
+  required: true
+  adapter: command
+  retry_on_rejection: false
+recovery:
+  max_attempts: 2
+budget:
+  max_wall_seconds: 1800
+  max_sends: 8
+adapter: opencode
+required_model: opencode-go/deepseek-v4.1-flash
+adapters:
+  opencode:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: "1200"
+    timeout_seconds: 1200
+  command:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: "1200"
+    timeout_seconds: 1200
