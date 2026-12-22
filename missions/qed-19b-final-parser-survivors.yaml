@@ -1,0 +1,147 @@
+mission:
+  name: qed-19b-final-parser-survivors
+  goal: |
+    Priority (d) qed-19b parser survivor closure, cluster 8 (near-final):
+    document 12 exact equivalent survivors in parser_equivalents.json and add
+    behavioral tests for the remaining non-equivalent parser survivors. Do
+    NOT run pytest/shell locally; edit carefully and finish promptly. No
+    commits. Do not weaken existing tests or modify parser.py.
+
+    A. parser_equivalents.json: preserve existing 39 entries and append these
+    EXACT 12 entries (file "parser.py", exact site/operator, tailored
+    technical argument, no wildcards):
+      1) 401:28 string_literal: string literal is only the forward-ref type
+         annotation 're.Match[str]' for nested _split_chain; annotations are
+         not used by runtime logic; empty vs original annotation does not
+         change parsing/return values for any input.
+      2) 407:27 string_literal: same forward-ref annotation argument for
+         nested _split_pair.
+      3) 408:8 statement_deletion: deleting the docstring statement inside
+         nested _split_pair leaves all executable statements unchanged;
+         docstring text is documentation only, not read by any code path.
+      4) 408:8 string_literal: mutating the nested _split_pair docstring
+         literal changes only its documentation attribute, never executable
+         behavior; same equivalence argument.
+      5) 427:12 statement_deletion and 6) 441:12 statement_deletion: deleting
+         `changed = True` inside the while-changed normalization loop exits
+         after one substitution; line 424/437 already set changed=False and
+         each regex rule is idempotent after one application (inserts " * "
+         breaking the digit-letter / lowercase-pair adjacency and word
+         boundaries prevent boundary matches), so exiting immediately produces
+         the identical result. Tailor each argument to its loop.
+      7) 669:21 string_literal and 8) 687:17 string_literal: on the equality
+         path rel_op is '=' and rel_nodes.get(rel_op, Eq) falls back to Eq;
+         changing the '=' literal/key to empty only misses the dict entry and
+         returns the same Eq(left, right) node with identical left/right texts
+         and free vars for every input.
+      9) 1178:11 negate_compare, 10) 1178:22 string_literal, 11) 1178:82
+         string_literal (has_rational_structure special-case): the special
+         `op == '*' and right.op == '/'` early return is redundant with the
+         recursive calls immediately below: for a matching node, recursion
+         into node.right reaches the '/' branch which applies the identical
+         symbolic-denominator test; for non-matching nodes recursion also
+         gives the same result. Thus skipping/mutating the special-case
+         condition/strings returns the identical boolean for every AST.
+      12) 1226:12 break_return in _walk: the guard `if n is None: return False`
+         is never reached for valid ASTNode trees because all child slots are
+         non-optional ASTNode and the outer has_flow_gradient_structure handles
+         a None root before defining/calling _walk; replacing False with None
+         is unobservable on every valid input.
+
+    B. test_semantic_closure.py add behavioral tests killing remaining
+    non-equivalent survivors:
+    1) _expand_frac_braces bound 8->9 (211:19): build 9 nested fractions
+       s = "\frac{a}{b}" then wrap 8 more times as "\frac{<prev>}{bN}" and
+       assert '\frac' in _expand_frac_braces(s) (original 8 iterations leave
+       the outermost fraction unexpanded; 9 would expand everything).
+    2) _expand_latex_structures bound 8->9 (257:19): build 70 nested powers
+       starting x and wrapping "a^{...}" 70 times; call
+       _expand_latex_structures(s) and assert '^{' in result (8*8 layers max
+       vs 9*8 would remove all); keep test fast.
+    3) _split_chain string_literal 404:21: assert
+       normalize_implicit_multiplication_expression("3xyz") == "3 * x * y * z".
+    4) normalize_implicit_multiplication string literals (522:93, 527:34):
+       assert normalize_implicit_multiplication([")", "("]) == [")", "*", "("]
+       and normalize_implicit_multiplication(["2", "("]) == ["2", "*", "("];
+       assert normalize_implicit_multiplication(["+2", "x"]) == ["+2", "x"]
+       (only a leading '-' numeric token multiplies) and
+       normalize_implicit_multiplication(["-2", "x"]) == ["-2", "*", "x"].
+    5) parse_term/parse_factor default pos (565:43, 579:45): assert
+       parse_term(["x"]) == (Var("x"), 1) and parse_factor(["x"]) ==
+       (Var("x"), 1) (default pos must be 0).
+    6) parse_statement_strict residual branch strings (868:29, 869:51):
+       assert parse_statement_strict(r"\frac{a} = b")[2] ==
+       "malformed LaTeX macro usage '\\frac'" and same for r"a = \frac{b}";
+       for 869:51 use a scoped monkeypatch of parser.re.search to return None
+       around parse_statement_strict(r"\frac{a} = b") and assert the exact
+       fallback message "malformed LaTeX macro usage '\\\\'" (restore
+       parser.re.search in try/finally).
+    7) has_dt string literals (1347:15, 1347:28): assert
+       is_discrete_step_conservation(Eq(BinOp(Var("sum"),"+",Var("dt")),
+       Var("dt"))) is True (only 'dt' substring), and for the 'd * t' spelling
+       assert is_discrete_step_conservation(Eq(BinOp(Var("d"),"*",
+         BinOp(Var("t"),"+",Var("sum"))), BinOp(Var("d"),"*",Var("t")))) is
+       True (ast_to_latex uses "d * t").
+    8) is_discrete_step_conservation split('=',1)->split('=',2) (1344:35):
+       assert is_discrete_step_conservation(Eq(Eq(Var("a"), Var("b")),
+       Var("c"))) is False (nested Eq AST must not raise unpack ValueError).
+    9) _walk string_literal 1229:58: assert
+       has_flow_gradient_structure on both a Q*(C_a - C_b/K) AST and a
+       Q*(C_a + C_b/K) AST is True (build via parser classes or
+       parse_statement_strict; e.g. "Q * (C_a - C_b / K) = 0" on one side?
+       use direct BinOp(Var("Q"), "*", BinOp(Var("C_a"), "-",
+       BinOp(Var("C_b"), "/", Var("K")))) and plus variant) so both '-' and
+       '+' in rhs.op tuple are exercised.
+    Keep tests deterministic/fast/no Lean.
+
+constraints:
+  - "Only modify parser_equivalents.json and test_semantic_closure.py; do not commit; do not modify parser.py; preserve existing registry entries; no wildcards/blanket entries; no weakened tests."
+
+git_state_guard: true
+sandbox_mode: enforce
+require_change: true
+allowed_paths:
+  - "parser_equivalents.json"
+  - "test_semantic_closure.py"
+  - ".ruff_cache/**"
+  - ".pytest_cache/**"
+  - ".mypy_cache/**"
+  - "**/__pycache__/**"
+forbidden_paths: [".git/**", ".tether/**"]
+verification:
+  clean_room: true
+  commands:
+    - "python3 -m py_compile parser.py axiom_audit.py claim_binding.py agentic_pipeline.py artifact_guard.py"
+    - "python3 -m pytest test_semantic_closure.py test_parser_mutation.py test_semantic_binding.py test_axiom_audit.py test_pipeline.py test_claim_binding_termination.py test_parser_termination.py -q -p no:cacheprovider"
+    - "python3 -c \"import json,pathlib; d=json.loads(pathlib.Path('parser_equivalents.json').read_text()); assert d.get('schema')=='equivalent-mutant-registry/v1'; e=d['entries']; keys={(x['file'],x['site'],x['operator']) for x in e}; want=[('parser.py','401:28','string_literal'),('parser.py','407:27','string_literal'),('parser.py','408:8','statement_deletion'),('parser.py','408:8','string_literal'),('parser.py','427:12','statement_deletion'),('parser.py','441:12','statement_deletion'),('parser.py','669:21','string_literal'),('parser.py','687:17','string_literal'),('parser.py','1178:11','negate_compare'),('parser.py','1178:22','string_literal'),('parser.py','1178:82','string_literal'),('parser.py','1226:12','break_return')]; assert all(k in keys for k in want); assert len(e)>=51; assert all(isinstance(x.get('equivalence_argument'),str) and x['equivalence_argument'].strip() for x in e); assert len(keys)==len(e); assert all('*' not in x['site'] and '?' not in x['site'] for x in e); print('REGISTRY OK',len(e))\""
+  probes:
+    - command: "python3 -m pytest test_semantic_closure.py -q -p no:cacheprovider"
+      contains: "passed"
+  timeout_seconds: 900
+  auto_probes:
+    enabled: false
+review:
+  enabled: true
+  required: true
+  adapter: command
+  retry_on_rejection: false
+recovery:
+  max_attempts: 2
+budget:
+  max_wall_seconds: 1200
+  max_sends: 6
+adapter: opencode
+required_model: opencode-go/deepseek-v4.1-flash
+adapters:
+  opencode:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: "600"
+    timeout_seconds: 600
+  command:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: "600"
+    timeout_seconds: 600
