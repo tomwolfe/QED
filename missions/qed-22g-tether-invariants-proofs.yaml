@@ -1,0 +1,90 @@
+mission:
+  name: qed-22g-tether-invariants-proofs
+  goal: |
+    Phase E: add gated QED proofs of four Tether invariants, each with axiom
+    audit. Do not commit and do not modify existing product modules or tests.
+
+    Create QED/TetherInvariants.lean using ONLY core Lean (for example
+    `import Init.Omega`, no Mathlib imports) so it audits in a clean room
+    without a gitignored `.lake` cache. Declare exactly these four theorem
+    names with real machine-checked core-Lean proofs (no sorry/admit, no
+    unapproved axioms):
+      - tether_budget_accounting: if spent + wall <= max then spent <= max
+        (Nat arithmetic/transitivity).
+      - tether_retry_bounds: if attempts < max then attempts + 1 <= max
+        (Nat.succ_le_of_lt).
+      - tether_objective_vector_computation: (a + b) + (c + d) =
+        (a + c) + (b + d) for Nat (proof by core omega or explicit
+        commutativity/associativity rewrites).
+      - tether_kill_rate_arithmetic: killed <= killed + survived for Nat
+        (Nat.le_add_right) plus optionally a second bound or identity in a
+        single theorem statement.
+    Every theorem must compile with the pinned Lean toolchain from core Lean
+    only and have a clean #print axioms report.
+
+    Create QED/test_tether_invariants.py that:
+    - Runs axiom_audit.audit_file(Path("TetherInvariants.lean"),
+      repo_root=Path("."), timeout=180) (real Lean, no monkeypatching).
+    - Asserts result["ok"] is True, result["violations"] == [], declarations
+      equal exactly the four required theorem names above, every declaration
+      has a parsed axiom report whose axioms are a subset of ALLOWED_AXIOMS
+      and contain no sorry/sorryAx, and the audited sha256 equals sha256 of
+      the source file.
+    - Asserts the theorem statements are genuinely bound: recompute
+      discover_statements statement hashes and require every declared
+      theorem's statement_hash is a 64-hex nonempty hash present in
+      result["statement_hashes"] and distinct where statements differ.
+    - Do not search for or depend on any host checkout path.
+
+constraints:
+  - "Only create TetherInvariants.lean and test_tether_invariants.py; do not modify existing modules/tests; do not commit; core Lean only (no Mathlib import)."
+
+git_state_guard: true
+sandbox_mode: enforce
+require_change: true
+allowed_paths:
+  - "TetherInvariants.lean"
+  - "test_tether_invariants.py"
+  - ".ruff_cache/**"
+  - ".pytest_cache/**"
+  - ".mypy_cache/**"
+  - "**/__pycache__/**"
+forbidden_paths: [".git/**", ".tether/**"]
+verification:
+  clean_room: true
+  commands:
+    - "python3 -m pytest test_tether_invariants.py -q -p no:cacheprovider"
+    - "python3 axiom_audit.py TetherInvariants.lean --repo-root ."
+    - "python3 -m py_compile agentic_pipeline.py parser.py axiom_audit.py claim_binding.py artifact_guard.py"
+    - "python3 -m pytest test_axiom_audit.py test_semantic_closure.py test_semantic_binding.py test_parser_mutation.py -q -p no:cacheprovider"
+  probes:
+    - command: "python3 -m pytest test_tether_invariants.py -q -p no:cacheprovider"
+      contains: "passed"
+  timeout_seconds: 1200
+  auto_probes:
+    enabled: false
+review:
+  enabled: true
+  required: true
+  adapter: command
+  retry_on_rejection: false
+recovery:
+  max_attempts: 2
+budget:
+  max_wall_seconds: 1800
+  max_sends: 8
+adapter: opencode
+required_model: opencode-go/deepseek-v4.1-flash
+adapters:
+  opencode:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: "1200"
+    timeout_seconds: 1200
+  command:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: "1200"
+    timeout_seconds: 1200
