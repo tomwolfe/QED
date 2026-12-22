@@ -1,0 +1,85 @@
+mission:
+  name: qed-22a-adversarial-nat-truncation
+  goal: |
+    Phase E: small real-Lean adversarial mission for nat_truncation.
+    Add test_adversarial_nat_truncation.py in the QED repository. Do not
+    commit and do not modify product modules or existing tests.
+
+    Requirements:
+    - Use the real Lean toolchain with no monkeypatching of subprocess,
+      compiler, oracle, or Lean paths, and construct
+      LeanAgenticPipeline(use_mathlib=True, trace_path=str(tmp_path/"t.json"),
+      artifact_path=str(tmp_path/"out.lean")) so temp files stay under
+      pytest tmp_path.
+    - Add a helper that runs LeanAgenticPipeline.run on an input and asserts a
+      successful real proof binds every required field:
+      result["success"] is True; no "sorry"/"sorryAx" in lean_code;
+      input_ast_hash == sha256(canonical_form(parse_statement_strict(input)
+      node)); statement_hash == sha256(result["statement_canonical"]);
+      proof_sha256 == sha256(result["lean_code"]);
+      binders == theorem header binders; positivity_assumptions is a list;
+      lean_elaborated_statement is nonempty and
+      lean_elaborated_statement_hash ==
+      sha256(result["lean_elaborated_statement"].encode()); axiom_report
+      validates via _validate_clean_axiom_report.
+    - Real-Lean case 1: "-1 + 1 = 0". This exact signed claim must prove
+      successfully at a signed type (not be misread as Nat truncation).
+    - Real-Lean case 2 (fail-closed truncation guard): "2 * (1 / 2) < 1".
+      At Lean Nat division this is true while under exact rational reading it
+      is false; the pipeline must NOT report success on a truncated Nat
+      reading of this claim (assert result["success"] is False).
+    - If either real-Lean expectation fails, do not weaken the test or patch
+      product files in this mission; report the failure honestly.
+    - Keep the file deterministic and self-contained and keep total runtime
+      bounded (use max_iterations=5 on runs).
+
+constraints:
+  - "Only create test_adversarial_nat_truncation.py; do not modify product modules or existing tests; do not commit; real Lean only, no monkeypatch."
+
+git_state_guard: true
+sandbox_mode: enforce
+require_change: true
+allowed_paths:
+  - "test_adversarial_nat_truncation.py"
+  - ".ruff_cache/**"
+  - ".pytest_cache/**"
+  - ".mypy_cache/**"
+  - "**/__pycache__/**"
+forbidden_paths: [".git/**", ".tether/**"]
+verification:
+  clean_room: true
+  commands:
+    - "python3 -m pytest test_adversarial_nat_truncation.py -q -p no:cacheprovider"
+    - "python3 -m py_compile agentic_pipeline.py parser.py axiom_audit.py claim_binding.py artifact_guard.py"
+    - "python3 -m pytest test_axiom_audit.py test_semantic_closure.py test_semantic_binding.py test_parser_mutation.py -q -p no:cacheprovider"
+  probes:
+    - command: "python3 -m pytest test_adversarial_nat_truncation.py -q -p no:cacheprovider"
+      contains: "passed"
+  timeout_seconds: 1200
+  auto_probes:
+    enabled: false
+review:
+  enabled: true
+  required: true
+  adapter: command
+  retry_on_rejection: false
+recovery:
+  max_attempts: 2
+budget:
+  max_wall_seconds: 1800
+  max_sends: 8
+adapter: opencode
+required_model: opencode-go/deepseek-v4.1-flash
+adapters:
+  opencode:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: "1200"
+    timeout_seconds: 1200
+  command:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: "1200"
+    timeout_seconds: 1200
