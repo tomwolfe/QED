@@ -961,6 +961,12 @@ def test_unsupported_latex_macro_scans_backslashes_and_reports_exact_errors():
     assert parser._unsupported_latex_macro(r"\a+") == (
         r"unsupported LaTeX macro '\\a'"
     )
+    assert parser._unsupported_latex_macro(r"\ab c") == (
+        r"unsupported LaTeX macro '\\ab'"
+    )
+    assert parser._unsupported_latex_macro(r"\ab") == (
+        r"unsupported LaTeX macro '\\ab'"
+    )
     assert parser._unsupported_latex_macro(r"\sqrt") == (
         r"unsupported LaTeX macro '\\sqrt'"
     )
@@ -1113,6 +1119,7 @@ def test_expand_latex_structures_stops_after_eight_iterations():
 
 
 def test_implicit_multiplication_string_literal_survivors():
+    assert normalize_implicit_multiplication_expression("12xyz") == "12 * x * y * z"
     assert normalize_implicit_multiplication_expression("3xyz") == "3 * x * y * z"
     assert normalize_implicit_multiplication([")", "("]) == [")", "*", "("]
     assert normalize_implicit_multiplication(["2", "("]) == ["2", "*", "("]
