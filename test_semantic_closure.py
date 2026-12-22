@@ -940,3 +940,151 @@ def test_find_division_variables_visits_every_supported_ast_shape():
         BinOp(Var("x"), "/", Num(2))
     )
     assert result == set()
+
+
+def test_unsupported_latex_macro_scans_backslashes_and_reports_exact_errors():
+    import parser
+
+    assert parser._unsupported_latex_macro(r"a\sqrt") == (
+        r"unsupported LaTeX macro '\\sqrt'"
+    )
+    assert parser._unsupported_latex_macro(r"\a") == (
+        r"unsupported LaTeX macro '\\a'"
+    )
+    assert parser._unsupported_latex_macro(r"\a+") == (
+        r"unsupported LaTeX macro '\\a'"
+    )
+    assert parser._unsupported_latex_macro(r"\sqrt") == (
+        r"unsupported LaTeX macro '\\sqrt'"
+    )
+    assert parser._unsupported_latex_macro(r"\alpha") == (
+        r"unsupported LaTeX macro '\\alpha'"
+    )
+    assert parser._unsupported_latex_macro(r"\frac{a}{b}") is None
+    assert parser._unsupported_latex_macro("abc\\") == (
+        "malformed LaTeX macro: trailing backslash with no macro name"
+    )
+
+
+def test_parse_statement_strict_reports_lhs_and_rhs_error_prefixes():
+    assert parse_statement_strict("x + = y")[2].startswith(
+        "malformed left-hand side:"
+    )
+    assert parse_statement_strict("x = y +")[2].startswith(
+        "malformed right-hand side:"
+    )
+
+
+def test_is_discrete_step_conservation_requires_dt_sum_or_index_terms():
+    import parser
+
+    per_index_lhs = BinOp(Var("y_i"), "+", BinOp(Var("dt"), "*", Var("f_i")))
+    assert parser.is_discrete_step_conservation(
+        Eq(per_index_lhs, per_index_lhs)
+    ) is True
+    assert parser.is_discrete_step_conservation(
+        Eq(BinOp(Var("y_i"), "+", Var("dt")), Var("dt"))
+    ) is False
+    assert parser.is_discrete_step_conservation(
+        Eq(BinOp(Var("f_i"), "+", Var("dt")), Var("dt"))
+    ) is False
+    assert parser.is_discrete_step_conservation(
+        Eq(BinOp(Var("sum"), "+", Var("dt")), Var("dt"))
+    ) is True
+    assert parser.is_discrete_step_conservation(
+        Eq(
+            BinOp(Var("d"), "*", BinOp(Var("t"), "+", Var("sum"))),
+            BinOp(Var("d"), "*", Var("t")),
+        )
+    ) is True
+
+
+def test_extract_free_variables_visits_qualified_app_and_ne_operands():
+    import parser
+
+    assert parser.extract_free_variables(
+        QualifiedApp("Nat.succ", Var("x"))
+    ) == ["Nat.succ", "x"]
+    assert parser.extract_free_variables(
+        Ne(Var("a"), Var("b"))
+    ) == ["a", "b"]
+
+
+def test_has_rational_structure_symbolic_and_nested_products():
+    rational = BinOp(
+        Var("V"),
+        "*",
+        BinOp(Var("C"), "/", BinOp(Var("K"), "+", Var("C"))),
+    )
+    assert has_rational_structure(rational) is True
+    assert has_rational_structure(
+        BinOp(Var("V"), "*", BinOp(Var("C"), "/", Num(2)))
+    ) is False
+    assert has_rational_structure(BinOp(Var("x"), "/", Var("y"))) is True
+    assert has_rational_structure(BinOp(Var("x"), "*", Var("y"))) is False
+
+
+def test_has_numeric_ops_detects_plus_and_times():
+    import parser
+
+    assert parser.has_numeric_ops(BinOp(Var("x"), "+", Var("y"))) is True
+    assert parser.has_numeric_ops(BinOp(Var("x"), "-", Var("y"))) is False
+    assert parser.has_numeric_ops(BinOp(Var("x"), "*", Var("y"))) is True
+
+
+def test_is_linear_conservation_operator_and_shape_boundaries():
+    import parser
+
+    for op in ("+", "-", "*", "/"):
+        assert parser.is_linear_conservation(
+            Eq(BinOp(Var("x"), op, Var("y")), Num(0))
+        ) is True
+    assert parser.is_linear_conservation(
+        Eq(BinOp(Var("x"), "^", Var("y")), Num(0))
+    ) is False
+    assert parser.is_linear_conservation(
+        BinOp(Var("x"), "+", Var("y"))
+    ) is False
+
+
+def test_strict_parse_expression_text_reports_vocabulary_and_trailing_errors():
+    assert _strict_parse_expression_text("x @") == (
+        None,
+        "malformed expression: contains characters outside the supported "
+        "vocabulary in 'x @'",
+    )
+    assert _strict_parse_expression_text("x = y") == (
+        None,
+        "unexpected trailing tokens: '= y'",
+    )
+
+
+def test_unbalanced_delimiter_error_reports_missing_closing_delimiter():
+    import parser
+
+    assert parser._unbalanced_delimiter_error("(x") == (
+        "unbalanced delimiter '(': missing closing delimiter"
+    )
+
+
+def test_matrix_entry_equality_requires_shared_support():
+    import parser
+
+    assert parser.is_matrix_entry_equality(Eq(Var("a"), Var("b"))) is False
+
+
+def test_positivity_and_nonneg_product_accept_both_orientations():
+    import parser
+
+    division = BinOp(Var("a"), "/", Var("b"))
+    product_with_division = BinOp(
+        Var("a"), "*", BinOp(Var("c"), "/", Var("d"))
+    )
+    assert parser.is_positivity(Gt(division, Num(0))) is True
+    assert parser.is_positivity(Lt(Num(0), division)) is True
+    assert parser.is_nonneg_product(
+        Ge(product_with_division, Num(0))
+    ) is True
+    assert parser.is_nonneg_product(
+        Le(Num(0), product_with_division)
+    ) is True

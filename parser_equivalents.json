@@ -216,6 +216,24 @@
       "site": "441:22",
       "operator": "flip_bool",
       "equivalence_argument": "At site 441:22 the flip_bool mutation changes `changed = True` to `changed = False` in the second `while changed` loop of `normalize_implicit_multiplication_expression`, which applies the lowercase-pair splitting regex via `_split_pair` while leaving `dt` unchanged. Line 437 already sets `changed = False` before each regex substitution, and the substitution rule is idempotent after one application: each split pair inserts ` * ` between the two lowercase letters, breaking the lowercase-pair adjacency, the `dt` exception returns the input unchanged, and the negative lookbehind/lookahead word boundaries built from `_WORD` prevent any new match from spanning the replacement boundary, so the first iteration reaches the fixed point and a second iteration would make no further change; exiting immediately produces the identical result."
+    },
+    {
+      "file": "parser.py",
+      "site": "800:4",
+      "operator": "break_return",
+      "equivalence_argument": "In `_unsupported_latex_macro`, the `break_return` operator replaces the return expression at `return None` (the successful-scan fallback when no unsupported macro is found) with the literal `None`, but the original return expression is already the literal `None`, so the mutant is AST-identical and behaviorally identical for every input; it is a complete no-op."
+    },
+    {
+      "file": "parser.py",
+      "site": "914:40",
+      "operator": "string_literal",
+      "equivalence_argument": "In `is_ode`, the `string_literal` mutation of the fallback `''` in `(expression or '').strip()` is behaviorally equivalent: the mutated fallback is only reached when `expression` is falsy (`None` or `''`), and `_ODE_RE` matches neither the empty string nor the replacement non-ODE literal, so `is_ode` returns `False` for every such input identically; when `expression` is truthy the fallback is never used."
+    },
+    {
+      "file": "parser.py",
+      "site": "927:32",
+      "operator": "string_literal",
+      "equivalence_argument": "In `involves_derivative`, the `string_literal` mutation of the fallback `''` in `(expression or '').strip()` is behaviorally equivalent: for falsy `expression` (`None` or `''`), the derivative regex matches neither the empty string nor the replacement literal (and `is_ode` is unchanged), while for truthy `expression` the fallback is never used, so the boolean result is identical for every input."
     }
   ]
 }
