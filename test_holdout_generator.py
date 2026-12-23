@@ -28,7 +28,7 @@ ALLOWED_ENTRY_KEYS = {
     "seed_sha256",
 }
 PINNED_SEED_SHA256 = (
-    "c573a3661b71320a851fe57c0ddf4dab77bede92ad3532c62cc145569ac8e7af"
+    "034edfcf9fe54594d234f80abac397a1bee3eaf6bb62bb50aca0393968f761bd"
 )
 
 
