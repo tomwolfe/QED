@@ -160,7 +160,13 @@ def test_utility_coverage_for_all_shapes(test_env):
 
     for shape in gen.SHAPES:
         cases = corpus["utility_cases"][shape]
-        assert len(cases) >= 2
+        assert len(cases) >= gen.UTILITY_CASES_PER_SHAPE_FLOOR == 30
+        unique_latex = {
+            case["latex"]
+            for case in cases
+            if isinstance(case["latex"], str) and case["latex"].strip()
+        }
+        assert len(unique_latex) >= gen.UTILITY_CASES_PER_SHAPE_FLOOR
         assert any(case["expected"]["parses"] for case in cases)
         for case in cases:
             assert case["shape"] == shape
@@ -174,6 +180,11 @@ def test_utility_coverage_for_all_shapes(test_env):
                 "statement_kind": kind,
             }
 
+    total_utility = sum(
+        len(corpus["utility_cases"][shape]) for shape in gen.SHAPES
+    )
+    assert total_utility >= 270
+
     goal_cases = corpus["utility_cases"]["hypothesis_goal_state"]
     assert any(case["hypotheses"] for case in goal_cases)
 
@@ -186,7 +197,7 @@ def test_semantic_coverage_for_all_adversarial_classes(test_env):
 
     for class_name in gen.ADVERSARIAL_CLASSES:
         cases = [c for c in semantic_cases if c["class"] == class_name]
-        assert len(cases) >= 2, class_name
+        assert len(cases) >= gen.ADVERSARIAL_CASES_PER_CLASS_FLOOR == 10, class_name
         for case in cases:
             assert case["shape"] in allowed_shapes
             node, _free, error = qed_parser.parse_statement_strict(case["latex"])
@@ -196,18 +207,34 @@ def test_semantic_coverage_for_all_adversarial_classes(test_env):
             assert case["expected"]["statement_kind"] == kind
             assert isinstance(case["expected"]["must_fail_closed"], bool)
 
+    assert "malformed" in gen.ADVERSARIAL_CLASSES
     unknown_macro_cases = [
         c
         for c in semantic_cases
         if c["class"] == "unknown_macro_fail_closed"
     ]
-    assert len(unknown_macro_cases) >= 2
+    assert len(unknown_macro_cases) >= gen.ADVERSARIAL_CASES_PER_CLASS_FLOOR
     for case in unknown_macro_cases:
         assert case["expected"]["parses"] is False
         assert case["expected"]["statement_kind"] is None
         assert case["expected"]["must_fail_closed"] is True
+        node, _free, error = qed_parser.parse_statement_strict(case["latex"])
+        assert error is not None
+        assert node is None
         for declared in qed_parser.SUPPORTED_MACROS:
             assert declared not in case["latex"]
+
+    malformed_cases = [
+        c for c in semantic_cases if c["class"] == "malformed"
+    ]
+    assert len(malformed_cases) >= gen.ADVERSARIAL_CASES_PER_CLASS_FLOOR
+    for case in malformed_cases:
+        assert case["expected"]["parses"] is False
+        assert case["expected"]["statement_kind"] is None
+        assert case["expected"]["must_fail_closed"] is True
+        node, _free, error = qed_parser.parse_statement_strict(case["latex"])
+        assert error is not None
+        assert node is None
 
     by_class = {name: [] for name in gen.ADVERSARIAL_CLASSES}
     for case in semantic_cases:

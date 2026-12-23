@@ -45,7 +45,16 @@ ADVERSARIAL_CLASSES = (
     "implicit_multiplication",
     "digit_suffixed_identifier",
     "unknown_macro_fail_closed",
+    "malformed",
 )
+
+FAIL_CLOSED_ADVERSARIAL_CLASSES = frozenset(
+    {"unknown_macro_fail_closed", "malformed"}
+)
+UTILITY_PARAMETER_VARIANTS = 10
+UTILITY_CASES_PER_SHAPE_FLOOR = 30
+ADVERSARIAL_CASES_PER_CLASS_FLOOR = 10
+_VARIANT_MODULUS = 100
 
 _ALLOWED_ENTRY_KEYS = frozenset(
     {"generator", "generator_module", "purpose", "seed_sha256"}
@@ -261,6 +270,73 @@ def _derive_params(raw_seed_bytes: bytes) -> dict[str, int]:
     }
 
 
+def _derive_variant_params(
+    raw_seed_bytes: bytes,
+    shape: str,
+    variant_index: int,
+) -> dict[str, int]:
+    """Derive one HMAC-keyed utility parameter variant for a shape."""
+    _require_shape(shape)
+    if not isinstance(variant_index, int) or not (
+        0 <= variant_index < UTILITY_PARAMETER_VARIANTS
+    ):
+        raise HoldoutError("invalid utility parameter variant index")
+
+    def scaled(name: str, low: int, high: int) -> int:
+        base = _derive_int(
+            raw_seed_bytes,
+            f"utility:{shape}:v{variant_index}:{name}",
+            low,
+            high,
+        )
+        return base * _VARIANT_MODULUS + variant_index
+
+    a = scaled("a", 1, 9)
+    b = scaled("b", 1, 9)
+    if b == a:
+        b += _VARIANT_MODULUS
+    n1 = scaled("n1", 3, 19)
+    n2 = scaled("n2", 3, 19)
+    if n2 == n1:
+        n2 += _VARIANT_MODULUS
+    return {
+        "a": a,
+        "b": b,
+        "c": scaled("c", 2, 12),
+        "k": scaled("k", 1, 9),
+        "n1": n1,
+        "n2": n2,
+        "m": scaled("m", 4, 9),
+    }
+
+
+def _offset_variant_params(
+    p: Mapping[str, int],
+    variant_index: int,
+) -> dict[str, int]:
+    """Deterministic fallback variant derivation for an existing param map."""
+    if not isinstance(variant_index, int) or not (
+        0 <= variant_index < UTILITY_PARAMETER_VARIANTS
+    ):
+        raise HoldoutError("invalid utility parameter variant index")
+    try:
+        a = int(p["a"]) * _VARIANT_MODULUS + variant_index
+        b = int(p["b"]) * _VARIANT_MODULUS + variant_index
+        n1 = int(p["n1"]) * _VARIANT_MODULUS + variant_index
+        n2 = int(p["n2"]) * _VARIANT_MODULUS + variant_index
+        return {
+            "a": a,
+            "b": b if b != a else b + _VARIANT_MODULUS,
+            "c": int(p["c"]) * _VARIANT_MODULUS + variant_index,
+            "k": int(p["k"]) * _VARIANT_MODULUS + variant_index,
+            "n1": n1,
+            "n2": n2 if n2 != n1 else n2 + _VARIANT_MODULUS,
+            "m": int(p["m"]) * _VARIANT_MODULUS + variant_index,
+        }
+    except (KeyError, TypeError, ValueError) as exc:
+        raise HoldoutError("malformed utility parameter map") from exc
+
+
 def _render(template: str, values: Mapping[str, Any]) -> str:
     if not isinstance(template, str) or not template:
         raise HoldoutError("malformed template")
@@ -329,10 +405,21 @@ def _semantic_case(
     if not isinstance(latex, str) or not latex.strip():
         raise HoldoutError("malformed semantic case latex")
     expected = _expected_parse(latex)
-    if class_name == "unknown_macro_fail_closed":
-        if expected["parses"] or not must_fail_closed:
+    if class_name in FAIL_CLOSED_ADVERSARIAL_CLASSES:
+        strict_node, _free_vars, strict_error = parser.parse_statement_strict(
+            latex
+        )
+        if strict_error is None or strict_node is not None:
             raise HoldoutError(
-                "unknown macro case did not fail closed as required"
+                f"{class_name} case was not rejected by the strict parser"
+            )
+        if (
+            expected["parses"]
+            or expected["statement_kind"] is not None
+            or not must_fail_closed
+        ):
+            raise HoldoutError(
+                f"{class_name} case did not fail closed as required"
             )
     return {
         "id": case_id,
@@ -360,7 +447,7 @@ def _utility_specs(
     }
     templates: dict[str, list[tuple[str, Sequence[str]]]] = {
         "reflexive": [
-            ("x = x", []),
+            ("x + {c} = x + {c}", []),
             ("(y + {b}) = (y + {b})", []),
             ("{a} * x = {a} * x", []),
         ],
@@ -410,13 +497,13 @@ def _utility_specs(
             ),
         ],
         "matrix_entry": [
-            ("K11 + K12 = K12 + K11", []),
+            ("K11 + K{a}2 = K{a}2 + K11", []),
             ("K{m}1 + K{m}2 = K{m}2 + K{m}1", []),
             ("B{a}{b} = B{a}{b}", []),
         ],
         "conservation": [
-            ("S + E + I + R - N = 0", []),
-            ("x + y - (x + y) = 0", []),
+            ("S + E + I + R + {a} - (N + {a}) = 0", []),
+            ("x + y + {b} - (x + y + {b}) = 0", []),
             ("A_1 + A_2 - T{a} = 0", []),
         ],
     }
@@ -435,22 +522,45 @@ def _utility_specs(
     return rendered
 
 
-def _build_utility_cases(p: Mapping[str, int]) -> dict[str, list[dict[str, Any]]]:
-    specs = _utility_specs(p)
+def _build_utility_cases(
+    p: Mapping[str, int],
+    raw_seed_bytes: bytes | None = None,
+) -> dict[str, list[dict[str, Any]]]:
     result: dict[str, list[dict[str, Any]]] = {}
     for shape in SHAPES:
-        cases = []
-        for index, (latex, hypotheses) in enumerate(specs[shape], start=1):
-            cases.append(
-                _utility_case(
-                    f"utility_{shape}_{index:02d}",
-                    shape,
-                    latex,
-                    hypotheses,
+        cases: list[dict[str, Any]] = []
+        for variant_index in range(UTILITY_PARAMETER_VARIANTS):
+            if raw_seed_bytes is None:
+                variant_params = _offset_variant_params(p, variant_index)
+            else:
+                variant_params = _derive_variant_params(
+                    raw_seed_bytes, shape, variant_index
                 )
+            specs = _utility_specs(variant_params)
+            for latex, hypotheses in specs[shape]:
+                cases.append(
+                    _utility_case(
+                        f"utility_{shape}_{len(cases) + 1:02d}",
+                        shape,
+                        latex,
+                        hypotheses,
+                    )
+                )
+        if len(cases) < UTILITY_CASES_PER_SHAPE_FLOOR:
+            raise HoldoutError(
+                f"shape {shape!r} has fewer than "
+                f"{UTILITY_CASES_PER_SHAPE_FLOOR} cases"
             )
-        if len(cases) < 2:
-            raise HoldoutError(f"shape {shape!r} has fewer than two cases")
+        unique_latex = {
+            case["latex"]
+            for case in cases
+            if isinstance(case["latex"], str) and case["latex"].strip()
+        }
+        if len(unique_latex) < UTILITY_CASES_PER_SHAPE_FLOOR:
+            raise HoldoutError(
+                f"shape {shape!r} has fewer than "
+                f"{UTILITY_CASES_PER_SHAPE_FLOOR} unique statements"
+            )
         if not any(case["expected"]["parses"] for case in cases):
             raise HoldoutError(f"shape {shape!r} has no parse-true case")
         result[shape] = cases
@@ -465,20 +575,95 @@ def _semantic_specs(
         ("nat_truncation", "closed_numeric", "-1 + 1 = 0"),
         ("nat_truncation", "closed_numeric", "x / 2 = y"),
         ("nat_truncation", "closed_numeric", "0 - {a} = 0"),
+        ("nat_truncation", "closed_numeric", "1 - 2 = 0"),
+        ("nat_truncation", "closed_numeric", "x - {b} = 0"),
+        ("nat_truncation", "closed_numeric", "3 / 2 = 1"),
+        ("nat_truncation", "closed_numeric", "n / 2 = m"),
+        ("nat_truncation", "closed_numeric", "-{a} + {b} = 0"),
+        ("nat_truncation", "closed_numeric", "(x + 1) - 2 = x"),
+        ("nat_truncation", "closed_numeric", "0 - 1 = 0"),
+        ("nat_truncation", "closed_numeric", "m - {c} = 0"),
+        ("nat_truncation", "closed_numeric", "7 / 3 = 2"),
         ("symbolic_denominator", "field_rational", "x / y = z"),
         (
             "symbolic_denominator",
             "field_rational",
             "(x + {a}) / (y - {b}) > 0",
         ),
+        ("symbolic_denominator", "field_rational", "a / b = c"),
+        ("symbolic_denominator", "field_rational", "x / (y + z) = 1"),
+        ("symbolic_denominator", "field_rational", "(x + 1) / y = z"),
+        (
+            "symbolic_denominator",
+            "field_rational",
+            "x / y + z / y = (x + z) / y",
+        ),
+        ("symbolic_denominator", "field_rational", "1 / x = y"),
+        ("symbolic_denominator", "field_rational", "(a + b) / (c - d) > 0"),
+        ("symbolic_denominator", "field_rational", "x / (y - 1) = z"),
+        ("symbolic_denominator", "field_rational", "A_1 / y = z"),
+        ("symbolic_denominator", "field_rational", "x / (2 * y) = z"),
+        (
+            "symbolic_denominator",
+            "field_rational",
+            "(x + 2) / (y + 3) = 4",
+        ),
         ("binder_order", "polynomial", "a + b = b + a"),
         ("binder_order", "derivative_ode", "dA_1/dt = -{k} * A_1"),
+        ("binder_order", "polynomial", "a + b + c = c + b + a"),
+        ("binder_order", "polynomial", "x * y = y * x"),
+        ("binder_order", "derivative_ode", "dA_1/dt = -{a} * A_1"),
+        ("binder_order", "polynomial", "(a + b)^2 = (b + a)^2"),
+        ("binder_order", "derivative_ode", "dQ10/dt = -{k} * Q10"),
+        ("binder_order", "polynomial", "a - b = -b + a"),
+        ("binder_order", "polynomial", "x + y + z = z + y + x"),
+        (
+            "binder_order",
+            "derivative_ode",
+            "dA_1/dt = {b} - {k} * A_1",
+        ),
+        ("binder_order", "polynomial", "a + b * c = c * b + a"),
         ("implicit_multiplication", "polynomial", "2ab = 2 * a * b"),
         ("implicit_multiplication", "polynomial", "3xyz = 3 * x * y * z"),
         (
             "implicit_multiplication",
             "polynomial",
             "{a}(x + y) = {a} * x + {a} * y",
+        ),
+        (
+            "implicit_multiplication",
+            "polynomial",
+            "2(x + y) = 2 * x + 2 * y",
+        ),
+        ("implicit_multiplication", "polynomial", "3ab = 3 * a * b"),
+        ("implicit_multiplication", "polynomial", "4pq = 4 * p * q"),
+        ("implicit_multiplication", "polynomial", "2x = x + x"),
+        ("implicit_multiplication", "polynomial", "{b}ab = {b} * a * b"),
+        ("implicit_multiplication", "polynomial", "5xy = 5 * x * y"),
+        (
+            "implicit_multiplication",
+            "polynomial",
+            "(a + b)(c + d) = (a + b) * (c + d)",
+        ),
+        (
+            "implicit_multiplication",
+            "polynomial",
+            "3(a + b) = 3 * a + 3 * b",
+        ),
+        (
+            "implicit_multiplication",
+            "polynomial",
+            "2(a - b) = 2 * a - 2 * b",
+        ),
+        (
+            "implicit_multiplication",
+            "polynomial",
+            "k(x + y) = k * x + k * y",
+        ),
+        (
+            "implicit_multiplication",
+            "polynomial",
+            "2a(b + c) = 2 * a * (b + c)",
         ),
         ("digit_suffixed_identifier", "matrix_entry", "A_1 + A_2 = A_3"),
         ("digit_suffixed_identifier", "matrix_entry", "Q10 = Q10"),
@@ -487,6 +672,25 @@ def _semantic_specs(
             "derivative_ode",
             "dQ10/dt = -{k} * Q10",
         ),
+        ("digit_suffixed_identifier", "matrix_entry", "A_1 = A_1"),
+        ("digit_suffixed_identifier", "matrix_entry", "B2 = B2"),
+        ("digit_suffixed_identifier", "matrix_entry", "x_1 + x_2 = x_3"),
+        ("digit_suffixed_identifier", "matrix_entry", "Q10 + Q20 = Q30"),
+        (
+            "digit_suffixed_identifier",
+            "derivative_ode",
+            "dA_1/dt = -{a} * A_1",
+        ),
+        ("digit_suffixed_identifier", "matrix_entry", "K11 + K12 = K13"),
+        ("digit_suffixed_identifier", "matrix_entry", "V1 = V2"),
+        (
+            "digit_suffixed_identifier",
+            "derivative_ode",
+            "dQ10/dt = {k} * Q10",
+        ),
+        ("digit_suffixed_identifier", "matrix_entry", "T1 + T2 = T3"),
+        ("digit_suffixed_identifier", "matrix_entry", "M1 + M2 = M3"),
+        ("digit_suffixed_identifier", "matrix_entry", "P10 = P10"),
         (
             "unknown_macro_fail_closed",
             "adversarial",
@@ -502,12 +706,82 @@ def _semantic_specs(
             "adversarial",
             r"\alpha + \beta = \gamma",
         ),
+        (
+            "unknown_macro_fail_closed",
+            "adversarial",
+            r"\infty = x",
+        ),
+        (
+            "unknown_macro_fail_closed",
+            "adversarial",
+            r"\sum_{i=0}^{n} x_i = y",
+        ),
+        (
+            "unknown_macro_fail_closed",
+            "adversarial",
+            r"\int x dx = y",
+        ),
+        (
+            "unknown_macro_fail_closed",
+            "adversarial",
+            r"\forall x = y",
+        ),
+        (
+            "unknown_macro_fail_closed",
+            "adversarial",
+            r"\exists x = y",
+        ),
+        (
+            "unknown_macro_fail_closed",
+            "adversarial",
+            r"\lim x = y",
+        ),
+        (
+            "unknown_macro_fail_closed",
+            "adversarial",
+            r"\sin x = y",
+        ),
+        (
+            "unknown_macro_fail_closed",
+            "adversarial",
+            r"\cos x = y",
+        ),
+        (
+            "unknown_macro_fail_closed",
+            "adversarial",
+            r"\log x = y",
+        ),
+        (
+            "unknown_macro_fail_closed",
+            "adversarial",
+            r"\prod_{i=1}^{n} x = y",
+        ),
+        ("malformed", "adversarial", "x + = 1"),
+        ("malformed", "adversarial", "= x + 1"),
+        ("malformed", "adversarial", "x + 1 ="),
+        ("malformed", "adversarial", "(x + 1 = y"),
+        ("malformed", "adversarial", "x + 1) = y"),
+        ("malformed", "adversarial", "x + y = z = w"),
+        ("malformed", "adversarial", "x + y"),
+        ("malformed", "adversarial", "x + @ = y"),
+        ("malformed", "adversarial", "x + 1"),
+        ("malformed", "adversarial", "x + * y = z"),
+        ("malformed", "adversarial", "dA_1/dt ="),
+        ("malformed", "adversarial", "dA_1/dt = x +"),
+        ("malformed", "adversarial", "x + (y = z"),
+        ("malformed", "adversarial", "x + y = "),
+        ("malformed", "adversarial", "x + y = z +"),
+        ("malformed", "adversarial", "x + y < z < w"),
+        ("malformed", "adversarial", "x + { } = y"),
+        ("malformed", "adversarial", "x + y >= "),
+        ("malformed", "adversarial", "<= x + y"),
+        ("malformed", "adversarial", "x +/ y = z"),
     ]
     rendered: list[tuple[str, str, str]] = []
     for class_name, shape, template in specs:
-        if class_name == "unknown_macro_fail_closed":
-            # These are literal LaTeX macro probes; braces are not template
-            # placeholders and must be passed through to the parser unchanged.
+        if class_name in {"unknown_macro_fail_closed", "malformed"}:
+            # These are literal LaTeX probes or malformed strings; braces
+            # are not template placeholders and must pass through unchanged.
             latex = template
         else:
             latex = _render(template, values)
@@ -533,9 +807,10 @@ def _build_semantic_cases(p: Mapping[str, int]) -> list[dict[str, Any]]:
             )
         )
     for class_name in ADVERSARIAL_CLASSES:
-        if per_class[class_name] < 2:
+        if per_class[class_name] < ADVERSARIAL_CASES_PER_CLASS_FLOOR:
             raise HoldoutError(
-                f"adversarial class {class_name!r} has fewer than two cases"
+                f"adversarial class {class_name!r} has fewer than "
+                f"{ADVERSARIAL_CASES_PER_CLASS_FLOOR} cases"
             )
     return cases
 
@@ -566,32 +841,78 @@ def _validate_corpus(corpus: Mapping[str, Any]) -> None:
         raise HoldoutError("invalid utility_cases shape mapping")
     for shape in SHAPES:
         cases = utility_cases[shape]
-        if not isinstance(cases, list) or len(cases) < 2:
-            raise HoldoutError(f"shape {shape!r} needs at least two utility cases")
+        if (
+            not isinstance(cases, list)
+            or len(cases) < UTILITY_CASES_PER_SHAPE_FLOOR
+        ):
+            raise HoldoutError(
+                f"shape {shape!r} needs at least "
+                f"{UTILITY_CASES_PER_SHAPE_FLOOR} utility cases"
+            )
+        unique_latex: set[str] = set()
+        has_parse_true = False
         for case in cases:
+            if not isinstance(case, dict):
+                raise HoldoutError("malformed utility case")
             if case.get("shape") != shape:
                 raise HoldoutError("utility case shape mismatch")
             _require_shape(case["shape"])
-            if not any(case["expected"]["parses"] for _ in [0]):
-                continue
+            latex = case.get("latex")
+            if not isinstance(latex, str) or not latex.strip():
+                raise HoldoutError("malformed utility case latex")
+            unique_latex.add(latex)
+            expected = case.get("expected")
+            if not isinstance(expected, dict):
+                raise HoldoutError("malformed utility case expected")
+            if expected.get("parses"):
+                has_parse_true = True
+        if len(unique_latex) < UTILITY_CASES_PER_SHAPE_FLOOR:
+            raise HoldoutError(
+                f"shape {shape!r} needs at least "
+                f"{UTILITY_CASES_PER_SHAPE_FLOOR} unique utility statements"
+            )
+        if not has_parse_true:
+            raise HoldoutError(f"shape {shape!r} has no parse-true utility case")
 
     semantic_cases = corpus.get("semantic_cases")
     if not isinstance(semantic_cases, list):
         raise HoldoutError("invalid semantic_cases list")
     counts: dict[str, int] = {name: 0 for name in ADVERSARIAL_CLASSES}
     for case in semantic_cases:
+        if not isinstance(case, dict):
+            raise HoldoutError("malformed semantic case")
         class_name = _require_class(case["class"])
         counts[class_name] += 1
         shape = case["shape"]
         if shape != "adversarial":
             _require_shape(shape)
-        if class_name == "unknown_macro_fail_closed":
-            if case["expected"]["parses"] or not case["expected"]["must_fail_closed"]:
-                raise HoldoutError("unknown macro case must fail closed")
+        latex = case.get("latex")
+        if not isinstance(latex, str) or not latex.strip():
+            raise HoldoutError("malformed semantic case latex")
+        expected = case.get("expected")
+        if not isinstance(expected, dict):
+            raise HoldoutError("malformed semantic case expected")
+        if not isinstance(expected.get("parses"), bool) or not isinstance(
+            expected.get("must_fail_closed"), bool
+        ):
+            raise HoldoutError("malformed semantic case expected flags")
+        if class_name in FAIL_CLOSED_ADVERSARIAL_CLASSES:
+            node, _free_vars, error = parser.parse_statement_strict(latex)
+            if error is None or node is not None:
+                raise HoldoutError(
+                    f"{class_name} case was not rejected by the strict parser"
+                )
+            if (
+                expected["parses"] is not False
+                or expected.get("statement_kind") is not None
+                or expected["must_fail_closed"] is not True
+            ):
+                raise HoldoutError(f"{class_name} case must fail closed")
     for class_name in ADVERSARIAL_CLASSES:
-        if counts[class_name] < 2:
+        if counts[class_name] < ADVERSARIAL_CASES_PER_CLASS_FLOOR:
             raise HoldoutError(
-                f"adversarial class {class_name!r} needs at least two cases"
+                f"adversarial class {class_name!r} needs at least "
+                f"{ADVERSARIAL_CASES_PER_CLASS_FLOOR} cases"
             )
 
 
@@ -606,7 +927,7 @@ def generate_corpus(
     seed_sha256 = verify_seed(raw_seed, commitment, generator)
     raw_seed_bytes = raw_seed.rstrip().encode("utf-8")
     params = _derive_params(raw_seed_bytes)
-    utility_cases = _build_utility_cases(params)
+    utility_cases = _build_utility_cases(params, raw_seed_bytes)
     semantic_cases = _build_semantic_cases(params)
     corpus: dict[str, Any] = {
         "schema": CORPUS_SCHEMA,
