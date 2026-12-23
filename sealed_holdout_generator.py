@@ -484,12 +484,12 @@ def _utility_specs(
         ],
         "hypothesis_goal_state": [
             (
-                "x + y > {goal}",
-                ["x > {a}", "y > {b}"],
+                "x^2 + y^2 + {a} > 0",
+                ["x > 0", "y > 0"],
             ),
             (
-                "n >= {b}",
-                ["n >= {b}", "n <= {c}"],
+                "(x - {b})^2 + {a} > 0",
+                ["x > 0"],
             ),
             (
                 "z^2 + {a} > 0",
@@ -502,9 +502,12 @@ def _utility_specs(
             ("B{a}{b} = B{a}{b}", []),
         ],
         "conservation": [
-            ("S + E + I + R + {a} - (N + {a}) = 0", []),
+            (
+                "S + E + I + R + {a} - (S + E + I + R + {a}) = 0",
+                [],
+            ),
             ("x + y + {b} - (x + y + {b}) = 0", []),
-            ("A_1 + A_2 - T{a} = 0", []),
+            ("A_1 + A_2 + {c} - (A_1 + A_2 + {c}) = 0", []),
         ],
     }
     if set(templates) != set(SHAPES):

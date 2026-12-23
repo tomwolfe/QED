@@ -167,7 +167,7 @@ def test_utility_coverage_for_all_shapes(test_env):
             if isinstance(case["latex"], str) and case["latex"].strip()
         }
         assert len(unique_latex) >= gen.UTILITY_CASES_PER_SHAPE_FLOOR
-        assert any(case["expected"]["parses"] for case in cases)
+        parse_true_latex = set()
         for case in cases:
             assert case["shape"] == shape
             assert isinstance(case["latex"], str) and case["latex"].strip()
@@ -179,14 +179,20 @@ def test_utility_coverage_for_all_shapes(test_env):
                 "parses": parses,
                 "statement_kind": kind,
             }
+            assert parses is True
+            parse_true_latex.add(case["latex"])
+        assert len(parse_true_latex) >= gen.UTILITY_CASES_PER_SHAPE_FLOOR
 
     total_utility = sum(
         len(corpus["utility_cases"][shape]) for shape in gen.SHAPES
     )
     assert total_utility >= 270
 
+    conservation_cases = corpus["utility_cases"]["conservation"]
+    assert all(case["hypotheses"] == [] for case in conservation_cases)
+
     goal_cases = corpus["utility_cases"]["hypothesis_goal_state"]
-    assert any(case["hypotheses"] for case in goal_cases)
+    assert all(case["hypotheses"] for case in goal_cases)
 
 
 def test_semantic_coverage_for_all_adversarial_classes(test_env):
