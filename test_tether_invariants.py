@@ -14,6 +14,17 @@ EXPECTED_THEOREMS = [
     "tether_retry_bounds",
     "tether_objective_vector_computation",
     "tether_kill_rate_arithmetic",
+    "tether_retry_allowed_iff",
+    "tether_retry_allowed_succ",
+    "tether_kill_rate_denominator_ge_killed",
+    "tether_budget_remaining_zero_when_spent_exceeds",
+    "tether_oscillation_count_monotone",
+]
+EXPECTED_DEFS = [
+    "tetherRetryAllowed",
+    "tetherKillRateDenominator",
+    "tetherBudgetRemaining",
+    "tetherOscillationCount",
 ]
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 
@@ -26,6 +37,11 @@ def test_tether_invariants_axiom_audit_and_statement_binding() -> None:
     assert result["violations"] == []
     assert result["declarations"] == EXPECTED_THEOREMS
     assert result["missing_reports"] == []
+
+    for def_name in EXPECTED_DEFS:
+        assert re.search(
+            rf"^\s*def\s+{re.escape(def_name)}\b", source, re.MULTILINE
+        ), f"missing def {def_name}"
 
     source_sha256 = hashlib.sha256(SOURCE_PATH.read_bytes()).hexdigest()
     assert result["sha256"] == source_sha256
@@ -58,3 +74,5 @@ def test_tether_invariants_axiom_audit_and_statement_binding() -> None:
     statements = [discovered[name]["statement"] for name in EXPECTED_THEOREMS]
     assert len(set(statements)) == len(statements)
     assert len(set(recomputed_hashes.values())) == len(recomputed_hashes)
+    assert len(set(result_hashes.values())) == len(EXPECTED_THEOREMS)
+    assert len(set(reports.keys())) == len(EXPECTED_THEOREMS)

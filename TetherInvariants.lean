@@ -20,3 +20,39 @@ theorem tether_objective_vector_computation (a b c d : Nat) :
 theorem tether_kill_rate_arithmetic (killed survived : Nat) :
     killed <= killed + survived :=
   Nat.le_add_right killed survived
+
+def tetherRetryAllowed (attempt maxAttempts : Nat) : Bool :=
+  decide (attempt < maxAttempts)
+
+theorem tether_retry_allowed_iff (attempt maxAttempts : Nat) :
+    tetherRetryAllowed attempt maxAttempts = true ↔
+      attempt < maxAttempts := by
+  simp [tetherRetryAllowed]
+
+theorem tether_retry_allowed_succ (attempt maxAttempts : Nat)
+    (h : tetherRetryAllowed attempt maxAttempts = true) :
+    attempt + 1 <= maxAttempts :=
+  Nat.succ_le_of_lt ((tether_retry_allowed_iff attempt maxAttempts).mp h)
+
+def tetherKillRateDenominator (killed survived : Nat) : Nat :=
+  killed + survived
+
+theorem tether_kill_rate_denominator_ge_killed
+    (killed survived : Nat) :
+    killed <= tetherKillRateDenominator killed survived :=
+  Nat.le_add_right killed survived
+
+def tetherBudgetRemaining (spent limit : Nat) : Nat := limit - spent
+
+theorem tether_budget_remaining_zero_when_spent_exceeds
+    (spent limit : Nat) (h : limit <= spent) :
+    tetherBudgetRemaining spent limit = 0 :=
+  Nat.sub_eq_zero_of_le h
+
+def tetherOscillationCount (previous next : Nat) : Nat :=
+  previous + next
+
+theorem tether_oscillation_count_monotone
+    (previous next : Nat) :
+    previous <= tetherOscillationCount previous next :=
+  Nat.le_add_right previous next
