@@ -300,12 +300,6 @@
       "site": "1178:82",
       "operator": "string_literal",
       "equivalence_argument": "In `has_rational_structure`, the string literal at 1178:82 in the special-case `node.right.op == '/'` test is redundant with recursion: a matching product node's right operand is a division that the immediately following recursive calls reach through the `'/'` branch applying the identical symbolic-denominator `not _is_numeric_only` check, while non-matching nodes take the same recursive path either way, so mutating this literal leaves the returned boolean identical for every AST."
-    },
-    {
-      "file": "parser.py",
-      "site": "1226:12",
-      "operator": "break_return",
-      "equivalence_argument": "In `has_flow_gradient_structure`'s nested `_walk`, the guard `if n is None: return False` at 1226:12 is unreachable for valid ASTNode trees because every child slot traversed by `_walk` is a non-optional ASTNode and the outer `has_flow_gradient_structure` returns False for a None root before defining or calling `_walk`; replacing that return expression `False` with `None` is therefore unobservable on every valid input."
     }
   ]
 }
