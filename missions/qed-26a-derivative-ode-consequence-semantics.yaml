@@ -1,0 +1,72 @@
+mission:
+  name: qed-26a-derivative-ode-consequence-semantics
+  goal: |
+    Phase 2 derivative_ode semantics implementation (do not commit). Keep the declared shape name "derivative_ode" and all floors unchanged.
+    Implement ODE-as-hypothesis consequences with deriv binders and make statement binding record all emitted hypotheses:
+    1. parser.py: ast_to_lean(node) MUST return None when node is an ODE (never emit an unbound "d<var>/dt = ..." as if it were a Lean theorem). Add a pure helper (e.g. ode_to_lean_consequence / rendering used by both parser and pipeline) that renders an ODE node as Lean hypothesis and goal fragments using a single theorem-local time variable t: the ODE state variable <var> becomes a function <var> : ℝ → ℝ applied as (<var> t); other free vars are Real scalars; the Lean ODE hypothesis proposition is `HasDerivAt <var> <rhs_lean> t`; the Lean consequence goal is `deriv <var> t = <rhs_lean>`. Reject malformed/unsupported ODE RHS fail-closed. Keep parse_statement_strict accepting valid declared ODE inputs (do not require ast_to_lean(ODE) to be non-None anymore) while malformed ODEs still fail closed with precise errors; keep canonical_form(ODE) and ast_to_latex(ODE) unchanged for hashing/display.
+    2. agentic_pipeline.py generate_lean_code for an ODE node: emit imports Mathlib.Tactic, Mathlib.Data.Real.Basic, and Mathlib.Analysis.Calculus.Deriv.Basic; emit theorem qed_goal with binders in deterministic order: (state : ℝ → ℝ) for the ODE state var, (other scalar free vars : ℝ) sorted, (t : ℝ), then (hODE : HasDerivAt state <rhs_lean> t), plus any emitted positivity/nonstrict binders as before. The theorem STATEMENT must be `deriv state t = <rhs_lean>` (not the ODE text and not the same proposition as the hypothesis). execute_tactic_loop must prove ODE theorems by trying tactic `exact hODE.deriv` (and optionally a simpa fallback) before/alongside existing candidates without changing existing public get_tactic_candidates behavior/tests; no sorry/admit/axiom. For non-ODE statements keep current behavior.
+    3. Statement binding and validation: build_statement_binding must include a "hypotheses" field listing the emitted hypothesis propositions (binder groups with a colon whose proposition is not a plain variable type such as ℝ/Nat/Int/Rat/ℝ → ℝ), and keep inferred_type, free_vars, denominator_assumptions, positivity_assumptions, binders, generated_statement, input_ast_hash (hash of canonical ODE AST), statement_canonical/statement_hash (for ODE: hash of the Lean consequence goal `deriv ... = ...`; non-ODE unchanged), proof_sha256 (exact lean_code bytes), lean_elaborated_statement and lean_elaborated_statement_hash (from Lean #check oracle), axiom_report. _verify_statement_binding and the final run() gate must validate the ODE theorem statement against the deriv consequence and the emitted HasDerivAt hypothesis binders, include/validate "hypotheses" in the final gate metadata equality check, and FAIL CLOSED whenever any emitted hypothesis proposition is identical (whitespace-normalized) to the theorem goal statement (so a theorem whose hypothesis duplicates its goal is rejected), including non-ODE theorems.
+    4. Update tests that encoded the old unbound-ODE ast_to_lean string rendering to assert ast_to_lean(ODE) is None while strict parsing still accepts valid ODEs and rejects malformed ones; do not weaken any other test. Update test_semantic_binding.py exact binding-field expectations for the new "hypotheses" field and any ODE shape. Add test_derivative_ode.py covering: ast_to_lean returns None for ODE; real LeanAgenticPipeline(use_mathlib=True, lean_path from lake env or existing test pattern).run("dA_1/dt = -k * A_1") succeeds with deriv consequence, HasDerivAt hypothesis, no dA_1/dt in theorem statement, no sorry/axiom leaks, and binding fields populated incl. hypotheses/binders/positivity/oracle hash/proof hash/axiom_report; and _verify_statement_binding rejects an identical-hypothesis-and-goal theorem. Use real Lean/Mathlib for the proof test (as existing QED real-Lean tests do). Also verify the three generated derivative_ode shapes in sealed_holdout_generator._utility_specs prove successfully via the pipeline (you may loop over variants with TEST-ONLY parameters in the test, never reading or guessing the sealed seed).
+constraints:
+  - "Only modify parser.py, agentic_pipeline.py, test_semantic_closure.py, test_semantic_binding.py, test_parser_mutation.py, test_pipeline.py, or new test_derivative_ode.py; do not commit; no sorry/sorryAx/admit or axioms outside {propext, Classical.choice, Quot.sound}."
+  - "Do not weaken tests/floors or rename/shrink the derivative_ode shape; do not read/write ../.tether-operator or /Users/tom/Documents/apps/.tether-operator."
+git_state_guard: true
+sandbox_mode: enforce
+require_change: true
+allowed_paths:
+  - parser.py
+  - agentic_pipeline.py
+  - test_semantic_closure.py
+  - test_semantic_binding.py
+  - test_parser_mutation.py
+  - test_pipeline.py
+  - test_derivative_ode.py
+  - .ruff_cache/**
+  - .pytest_cache/**
+  - .mypy_cache/**
+  - "**/__pycache__/**"
+  - output.lean
+  - traces.json
+forbidden_paths:
+  - .git/**
+  - .tether/**
+  - ../.tether-operator/**
+  - /Users/tom/Documents/apps/.tether-operator/**
+verification:
+  clean_room: true
+  clean_room_copy:
+    - .lake
+  commands:
+    - "python3 -m pytest test_derivative_ode.py test_semantic_closure.py test_semantic_binding.py test_parser_mutation.py -q -p no:cacheprovider"
+    - "python3 -m pytest -q -p no:cacheprovider"
+  probes:
+    - command: "python3 -m pytest test_derivative_ode.py -q -p no:cacheprovider"
+      contains: "passed"
+  timeout_seconds: 900
+  auto_probes:
+    enabled: false
+review:
+  enabled: true
+  required: true
+  adapter: command
+  retry_on_rejection: false
+recovery:
+  max_attempts: 2
+budget:
+  max_wall_seconds: 1800
+  max_sends: 6
+adapter: opencode
+required_model: opencode-go/deepseek-v4.1-flash
+adapters:
+  opencode:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: "700"
+    timeout_seconds: 700
+  command:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: "700"
+    timeout_seconds: 700
