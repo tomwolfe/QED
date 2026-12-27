@@ -1,0 +1,92 @@
+mission:
+  name: qed-29a-qed-full-gate-fixes
+  goal: |
+    Fresh-clone gate repair (do not commit). Fix three stale test expectations
+    without weakening verification, only in the named test files:
+
+    1. test_adversarial_digit_suffixed_identifier.py:
+       _assert_ast_bindings currently expects ast_to_lean(node) is not None
+       for an ODE (`dQ10/dt = -k * Q10`), but Phase B intentionally made
+       ast_to_lean(ODE) return None while strict parsing and consequence
+       semantics handle ODEs. Update the helper/ODE assertions so ODE nodes
+       assert ast_to_lean(node) is None, keep strict parse/free-vars/
+       canonical_form/ast_to_latex assertions unchanged, and assert
+       ode_to_lean_consequence(node) goal contains Q10/k and has no unbound
+       dQ10/dt. Keep non-ODE assertions exactly as before.
+    2. test_derivative_ode.py:
+       test_real_lean_derivative_ode_consequence_proof currently assumes
+       Mathlib .lake is always present; in a bare fresh clone without .lake
+       pipeline.use_mathlib is False and no proof can run. Match the existing
+       test_pipeline convention: create pipeline with use_mathlib=True; if
+       pipeline.use_mathlib is True run all existing real-Lean assertions
+       unchanged; else run pipeline.run(expression) and assert fail-closed
+       result["success"] is False and no sorry/axiom leak (so the test passes
+       in bare clones and still performs the full real proof whenever Mathlib
+       is available, as in mission clean rooms with .lake).
+    3. test_pipeline.py test_agentic_adapter_called_on_failure:
+       The mocked Lean oracle stdout is hardcoded 'qed_goal : 0 = 0' while the
+       expression is "0 < 1"; Phase B semantic comparison now correctly
+       rejects that mismatch. Update the mocked #check output to the matching
+       closed theorem statement 'qed_goal : 0 < 1' (keep the mock behavior,
+       call count threshold, adapter assertions and all other assertions
+       unchanged).
+constraints:
+  - "Only modify test_adversarial_digit_suffixed_identifier.py, test_derivative_ode.py, test_pipeline.py; do not commit; do not weaken tests; no core module changes."
+  - "Do not run full pytest; focused verification commands only; do not read/write ../.tether-operator or /Users/tom/Documents/apps/.tether-operator; do not access ../tether."
+git_state_guard: true
+sandbox_mode: enforce
+require_change: true
+allowed_paths:
+  - test_adversarial_digit_suffixed_identifier.py
+  - test_derivative_ode.py
+  - test_pipeline.py
+  - .ruff_cache/**
+  - .pytest_cache/**
+  - .mypy_cache/**
+  - "**/__pycache__/**"
+  - output.lean
+  - traces.json
+forbidden_paths:
+  - .git/**
+  - .tether/**
+  - ../.tether-operator/**
+  - /Users/tom/Documents/apps/.tether-operator/**
+  - ../tether/**
+verification:
+  clean_room: true
+  clean_room_copy:
+    - .lake
+  commands:
+    - "python3 -m pytest test_adversarial_digit_suffixed_identifier.py test_derivative_ode.py -q -p no:cacheprovider"
+    - "python3 -m pytest test_pipeline.py -q -p no:cacheprovider -k 'agentic_adapter_called_on_failure'"
+  probes:
+    - command: "python3 -m pytest test_derivative_ode.py -q -p no:cacheprovider"
+      contains: "passed"
+  timeout_seconds: 600
+  auto_probes:
+    enabled: false
+review:
+  enabled: true
+  required: true
+  adapter: command
+  retry_on_rejection: false
+recovery:
+  max_attempts: 2
+budget:
+  max_wall_seconds: 1500
+  max_sends: 6
+adapter: opencode
+required_model: opencode-go/deepseek-v4.1-flash
+adapters:
+  opencode:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: "1000"
+    timeout_seconds: 1100
+  command:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: "1000"
+    timeout_seconds: 1100
