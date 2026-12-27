@@ -1,0 +1,144 @@
+mission:
+  name: qed-27d-oracle-semantic-comparison-redo
+  goal: |
+    Phase B Lean-elaborated oracle semantic comparison redo (do not commit).
+    Address the prior review findings explicitly:
+      (a) Lean parses unary minus with LOWER precedence than `^`, so
+          `-x ^ 2` means `-(x^2)` and must NOT be accepted as `(-x)^2`.
+          Model application > `^` > unary minus > `*`/`/` > `+`/`-` >
+          comparisons (e.g. `-x * y` is `(-x) * y`, `-x ^ 2` is `-(x^2)`,
+          `(-x)^2` is a different AST). Add tests for these three cases.
+      (b) Binder/type normalization must preserve arrow nesting and
+          parentheses: `(ℝ → ℝ) → ℝ` is NOT `ℝ → ℝ → ℝ` (the latter is
+          `ℝ → (ℝ → ℝ)`). Parse binder types with right-associative `→`
+          and explicit parens into a canonical structure; add a test that
+          `(ℝ → ℝ) → ℝ` is rejected against `ℝ → ℝ → ℝ`.
+    Make all edits BEFORE running tests and run only the focused verification
+    commands; never run the full QED pytest suite.
+
+    Current pipeline only checks that the stored oracle statement matches the
+    fresh oracle hash; it never compares the Lean-elaborated `#check @qed_goal`
+    statement with the expected binders/types/coercions/hypotheses/goal. Real
+    Lean pretty-prints generated theorems with coercions/types/parentheses
+    normalized, for example generated:
+      binders: (A_1 : ℝ → ℝ) (k : ℝ) (t : ℝ) (hODE : HasDerivAt A_1 ((-k) * (A_1 t)) t)
+      statement: deriv A_1 t = ((-k) * (A_1 t))
+    elaborates to:
+      qed_goal : ∀ (A_1 : ℝ → ℝ) (k t : ℝ), HasDerivAt A_1 (-k * A_1 t) t → deriv A_1 t = -k * A_1 t
+    and `(x y : ℝ) (hy : 0 < y) : (x : ℝ) / y > (0 : ℝ)` elaborates to
+      qed_goal2 : ∀ (x y : ℝ), 0 < y → x / y > 0
+
+    1. agentic_pipeline.py: add pure fail-closed helper(s) for semantic
+       comparison, e.g. `compare_oracle_statement(oracle_statement, lean_code,
+       node, inferred_type) -> Tuple[bool, str]`:
+       - Parse the oracle statement type: optional repeated `∀ <binders>,`
+         prefix(es), then top-level `→`-separated antecedents (hypotheses) and
+         final conclusion. Handle parenthesized binders and grouped binders
+         like `(k t : ℝ)` and single `(x : ℝ)`; a non-plain-type binder (if
+         Lean ever prints a dependent hypothesis as a binder) counts as a
+         hypothesis; plain type binders are (name, type).
+       - Extract expected type binders and expected hypotheses from the
+         generated `lean_code` header using the existing binder parsing;
+         ODE expected goal comes from the verified header statement / ODE
+         consequence, non-ODE expected goal from the verified header statement.
+       - Compare flatten-ed binder sequence (names and normalized types, order
+         significant) and hypothesis antecedents (order significant; grouped
+         binder expansion order preserved). Accept only redundant
+         pretty-printer grouping (e.g. `(k t : ℝ)` == `(k : ℝ) (t : ℝ)`).
+       - Add a pure Expression normalizer for the restricted Lean expression
+         language used by generated statements: tokenize identifiers/dotted
+         names/numbers/unicode and ASCII operators/parentheses, parse with
+         precedence (function application highest, unary minus, `^`, `*`/`/`,
+         `+`/`-`, comparisons; type ascriptions `(expr : Type)` only while
+         parsing), and render a canonical string. It MUST treat redundant
+         parentheses, whitespace and type ascriptions whose type equals the
+         inferred type (Real↔ℝ, Nat↔ℕ, Int↔ℤ, Rat↔ℚ) as equal: e.g.
+         `((-k) * (A_1 t))` == `-k * A_1 t`, `(x : ℝ) / y > (0 : ℝ)` ==
+         `x / y > 0`. It MUST reject any other type ascription/coercion (e.g.
+         `(x : ℤ)` when inferred type is Real), binder type shift, missing/
+         extra/reordered binder or hypothesis, different operator/argument
+         structure, or unparseable expression fail-closed.
+       - Expected hypotheses must match oracle antecedents semantically; reject
+         if the oracle drops/renames/reorders/adds a hypothesis or shifts a
+         type/coercion/binder.
+    2. Wire the comparison fail-closed:
+       - In execute_tactic_loop success paths (static AND adapter repair) after
+         obtaining the oracle statement, require compare_oracle_statement(...)
+         succeeds; otherwise record attempt binding_error and continue/reject.
+       - In run() final gate after the existing oracle hash binding check,
+         require compare_oracle_statement(oracle_stmt, lean_code, node,
+         inferred_type) succeeds; otherwise _fail_final with a message
+         containing "semantic" / "oracle statement mismatch". Keep existing
+         metadata/hash checks.
+    3. Tests in test_semantic_binding.py (do not weaken existing tests):
+       - Pure tests: accepts equal semantics with grouped binders, redundant
+         parens and matching type ascriptions (ODE and non-ODE); rejects wrong
+         binder name, binder type, binder order, missing/reordered hypothesis,
+         coercion/type-ascription shift (Real vs Int), and goal operator/term
+         shift.
+       - Final run() gate test: result metadata hashes are internally
+         consistent with a semantically shifted oracle statement (e.g.
+         patched live oracle returns a shifted statement and result stores it)
+         and the run is rejected by semantic comparison, with lean_code cleared.
+       - Ensure existing real-Lean tests (test_derivative_ode.py,
+         test_adversarial_binder_order.py, test_adversarial_symbolic_denominator.py)
+         still pass without weakening assertions.
+constraints:
+  - "Only modify agentic_pipeline.py and test_semantic_binding.py; do not commit; no sorry/sorryAx/admit or axioms outside ALLOWED_AXIOMS."
+  - "Do not run full pytest; focused verification commands only; do not read/write ../.tether-operator or /Users/tom/Documents/apps/.tether-operator; do not access ../tether."
+git_state_guard: true
+sandbox_mode: enforce
+require_change: true
+allowed_paths:
+  - agentic_pipeline.py
+  - test_semantic_binding.py
+  - .ruff_cache/**
+  - .pytest_cache/**
+  - .mypy_cache/**
+  - "**/__pycache__/**"
+  - output.lean
+  - traces.json
+forbidden_paths:
+  - .git/**
+  - .tether/**
+  - ../.tether-operator/**
+  - /Users/tom/Documents/apps/.tether-operator/**
+  - ../tether/**
+verification:
+  clean_room: true
+  clean_room_copy:
+    - .lake
+  commands:
+    - "python3 -m pytest test_semantic_binding.py -q -p no:cacheprovider"
+    - "python3 -m pytest test_derivative_ode.py test_adversarial_binder_order.py test_adversarial_symbolic_denominator.py -q -p no:cacheprovider"
+  probes:
+    - command: "python3 -m pytest test_semantic_binding.py -q -p no:cacheprovider"
+      contains: "passed"
+  timeout_seconds: 600
+  auto_probes:
+    enabled: false
+review:
+  enabled: true
+  required: true
+  adapter: command
+  retry_on_rejection: false
+recovery:
+  max_attempts: 2
+budget:
+  max_wall_seconds: 1800
+  max_sends: 6
+adapter: opencode
+required_model: opencode-go/deepseek-v4.1-flash
+adapters:
+  opencode:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: "1500"
+    timeout_seconds: 1600
+  command:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: "1500"
+    timeout_seconds: 1600
