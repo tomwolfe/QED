@@ -35,6 +35,7 @@ _BINDING_FIELDS = (
     "free_vars",
     "denominator_assumptions",
     "positivity_assumptions",
+    "hypotheses",
     "binders",
     "generated_statement",
     "input_ast_hash",
@@ -123,6 +124,7 @@ def test_build_statement_binding_returns_canonical_statement_and_exact_hashes():
         # (here empty) hypothesis list.
         "denominator_assumptions": ["(hy : 0 < y)"],
         "positivity_assumptions": ["(hy : 0 < y)"],
+        "hypotheses": ["0 < y"],
         "binders": "(x y : ℝ) (hy : 0 < y)",
         "generated_statement": "(x : ℝ) / y > (0 : ℝ)",
         "input_ast_hash": hashlib.sha256(
@@ -468,6 +470,7 @@ def test_final_run_gate_accepts_consistent_binding_control(
     assert final["binders"] == ""
     assert final["generated_statement"] == "0 = 0"
     assert final["positivity_assumptions"] == []
+    assert final["hypotheses"] == []
     assert final["input_ast_hash"] == hashlib.sha256(
         canonical_form(_parse("0 = 0")[0]).encode("utf-8")
     ).hexdigest()
@@ -485,7 +488,8 @@ def test_final_run_gate_accepts_consistent_binding_control(
 
 @pytest.mark.parametrize(
     "tamper",
-    ["oracle_hash", "oracle_statement", "binders", "input_ast_hash"],
+    ["oracle_hash", "oracle_statement", "binders", "input_ast_hash",
+     "hypotheses"],
 )
 def test_final_run_gate_rejects_tampered_new_binding_fields(
     tmp_path: Path,
@@ -508,6 +512,8 @@ def test_final_run_gate_rejects_tampered_new_binding_fields(
         result["binders"] = "(x : Nat)"
     elif tamper == "input_ast_hash":
         result["input_ast_hash"] = hashlib.sha256(b"tampered").hexdigest()
+    elif tamper == "hypotheses":
+        result["hypotheses"] = ["0 < x"]
     _patch_oracle(monkeypatch, pipeline)
     monkeypatch.setattr(
         pipeline, "execute_tactic_loop",
@@ -687,6 +693,7 @@ def test_minimal_real_run_reports_binding_and_clean_axiom_report(tmp_path: Path)
     assert isinstance(result["inferred_type"], str) and result["inferred_type"]
     assert isinstance(result["denominator_assumptions"], list)
     assert isinstance(result["positivity_assumptions"], list)
+    assert result["hypotheses"] == []
     assert result["binders"] == ""
     assert result["generated_statement"] == "0 = 0"
     assert result["input_ast_hash"] == hashlib.sha256(
@@ -763,6 +770,8 @@ def test_build_statement_binding_reflects_emitted_binder_order_and_positivity():
         binding_ab["positivity_assumptions"]
         != binding_ba["positivity_assumptions"]
     )
+    assert binding_ab["hypotheses"] == ["0 < x", "0 < y"]
+    assert binding_ba["hypotheses"] == ["0 < y", "0 < x"]
     assert binding_ab["statement_canonical"] == "(x / y) > 0"
     assert binding_ab["statement_hash"] == binding_ba["statement_hash"]
     assert binding_ab["input_ast_hash"] == binding_ba["input_ast_hash"]
@@ -896,6 +905,70 @@ def test_denominator_goal_binding_contains_emitted_positivity_binder(
     assert binding["positivity_assumptions"]
     for assumption in binding["positivity_assumptions"]:
         assert assumption in binding["binders"]
+
+
+def test_identical_hypothesis_and_goal_is_rejected_fail_closed() -> None:
+    node, free_vars = _parse("0 = 0")
+    for lean_code in (
+        "theorem qed_goal (h : 0 = 0) : 0 = 0 := by\n  exact h\n",
+        "theorem qed_goal (h : 0   =  0) : 0 = 0 := by\n  exact h\n",
+    ):
+        with pytest.raises(ValueError, match="hypothesis"):
+            build_statement_binding(
+                "0 = 0", node, lean_code, "Nat", free_vars, [],
+            )
+        ok, reason = _verify_statement_binding(node, "Nat", lean_code)
+        assert ok is False
+        assert "hypothesis" in reason.lower()
+
+    ode_expression = "dA_1/dt = -k * A_1"
+    ode_node, ode_free_vars = _parse(ode_expression)
+    goal = "deriv A_1 t = ((-k) * (A_1 t))"
+    ode_code = (
+        "theorem qed_goal (A_1 : ℝ → ℝ) (k : ℝ) (t : ℝ) "
+        f"(hODE : {goal}) : {goal} := by\n  exact hODE\n"
+    )
+    with pytest.raises(ValueError, match="hypothesis"):
+        build_statement_binding(
+            ode_expression, ode_node, ode_code, "Real", ode_free_vars, [],
+        )
+    ok, reason = _verify_statement_binding(ode_node, "Real", ode_code)
+    assert ok is False
+    assert "hypothesis" in reason.lower()
+
+
+def test_ode_statement_binding_is_consequence_based(tmp_path: Path) -> None:
+    pipeline = _pipeline(tmp_path)
+    expression = "dA_1/dt = -k * A_1"
+    node, free_vars = _parse(expression)
+    lean_code = pipeline.generate_lean_code(expression, free_vars)
+    binding = build_statement_binding(
+        expression, node, lean_code, "Real", free_vars, [],
+    )
+    goal = "deriv A_1 t = ((-k) * (A_1 t))"
+    hypothesis = "HasDerivAt A_1 ((-k) * (A_1 t)) t"
+    assert binding["statement_canonical"] == goal
+    assert binding["statement_hash"] == hashlib.sha256(
+        goal.encode("utf-8")
+    ).hexdigest()
+    assert binding["input_ast_hash"] == hashlib.sha256(
+        canonical_form(node).encode("utf-8")
+    ).hexdigest()
+    assert binding["hypotheses"] == [hypothesis]
+    assert binding["binders"] == (
+        "(A_1 : ℝ → ℝ) (k : ℝ) (t : ℝ) (hODE : " + hypothesis + ")"
+    )
+    assert binding["positivity_assumptions"] == []
+    assert binding["denominator_assumptions"] == []
+    ok, reason = _verify_statement_binding(node, "Real", lean_code)
+    assert (ok, reason) == (True, "")
+
+    raw_derivative_code = lean_code.replace(
+        goal, "dA_1/dt = ((-k) * (A_1 t))",
+    )
+    ok, reason = _verify_statement_binding(node, "Real", raw_derivative_code)
+    assert ok is False
+    assert "derivative" in reason
 
 
 def test_closed_false_truncating_statements_are_type_ascribed(

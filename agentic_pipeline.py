@@ -19,6 +19,7 @@ from parser import (
     parse_equation,
     parse_statement_strict,
     ast_to_lean,
+    ode_to_lean_consequence,
     parse_expression,
     tokenize,
     normalize_implicit_multiplication,
@@ -69,9 +70,58 @@ _POSITIVITY_BINDER_RE = re.compile(
     r"^\(\s*[A-Za-z_]\w*\s*:\s*0\s*(?:<|≤)\s*.+\)$"
 )
 
+_PLAIN_BINDER_TYPES = frozenset({
+    "ℝ", "ℝ → ℝ", "Real", "Nat", "Int", "Rat", "Bool", "ℕ", "ℤ", "ℚ",
+})
+_CORE_TYPE_ROOTS = frozenset({
+    "ℝ", "Real", "Nat", "Int", "Rat", "Bool", "ℕ", "ℤ", "ℚ",
+})
+_DOTTED_IDENTIFIER_RE = re.compile(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+")
+_RAW_ODE_DERIVATIVE_RE = re.compile(r"\bd[A-Za-z_]\w*\s*/\s*dt\b")
+
 _ANSI_ESCAPE_RE = re.compile(
     r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*(?:\x07|\x1b\\)|[@-Z\\-_])"
 )
+
+
+def _normalize_statement_whitespace(text: str) -> str:
+    """Collapse all whitespace runs so structural comparisons are stable."""
+    return " ".join(text.split())
+
+
+def _canonical_statement_for_node(node: Optional[ASTNode]) -> Optional[str]:
+    """The canonical consequence statement for *node* (ODE-aware)."""
+    if isinstance(node, ODE):
+        consequence = ode_to_lean_consequence(node)
+        if consequence is None:
+            return None
+        return consequence["goal"]
+    return ast_to_lean(node)
+
+
+def _hypothesis_matches_goal(
+    hypotheses: Sequence[str],
+    goals: Sequence[Optional[str]],
+) -> bool:
+    """True when any emitted hypothesis proposition equals a goal statement.
+
+    Comparison is performed after whitespace normalization.  Such a theorem
+    would assume its own conclusion as a hypothesis -- a circular binding --
+    so every validation path rejects it fail-closed.
+    """
+    normalized_goals = {
+        _normalize_statement_whitespace(goal)
+        for goal in goals
+        if isinstance(goal, str) and goal.strip()
+    }
+    if not normalized_goals:
+        return False
+    for hypothesis in hypotheses:
+        if not isinstance(hypothesis, str) or not hypothesis.strip():
+            continue
+        if _normalize_statement_whitespace(hypothesis) in normalized_goals:
+            return True
+    return False
 
 
 def build_statement_binding(
@@ -90,7 +140,7 @@ def build_statement_binding(
     over the exact source string handed to the compiler.  This function is
     pure: the Lean-elaborated oracle statement is passed in by the caller.
     """
-    canonical = ast_to_lean(node)
+    canonical = _canonical_statement_for_node(node)
     if canonical is None:
         raise ValueError(
             f"cannot build statement binding: unsupported statement "
@@ -103,6 +153,14 @@ def build_statement_binding(
         raise ValueError(
             "cannot build statement binding: "
             f"{header_error or 'missing theorem header'}"
+        )
+    emitted_hypotheses = _extract_emitted_hypotheses(lean_code)
+    if _hypothesis_matches_goal(
+        emitted_hypotheses, [header["statement"], canonical],
+    ):
+        raise ValueError(
+            "cannot build statement binding: emitted hypothesis is "
+            "identical to the theorem goal"
         )
     # Record what the theorem actually declares, not an un-emitted guess.
     denominator_assumptions = _extract_emitted_positivity_binders(lean_code)
@@ -120,6 +178,7 @@ def build_statement_binding(
         "free_vars": list(free_vars or []),
         "denominator_assumptions": denominator_assumptions,
         "positivity_assumptions": positivity_assumptions,
+        "hypotheses": emitted_hypotheses,
         "binders": header["binders"],
         "generated_statement": header["statement"],
         "input_ast_hash": hashlib.sha256(
@@ -194,13 +253,9 @@ def _extract_theorem_header(lean_code: str) -> Tuple[Optional[Dict[str, str]], s
     }, ""
 
 
-def _extract_emitted_positivity_binders(lean_code: str) -> List[str]:
-    """The positivity/non-strict binders actually emitted in the theorem."""
-    header, error = _extract_theorem_header(lean_code)
-    if error or header is None:
-        return []
-    text = header["binders"]
-    binders: List[str] = []
+def _scan_parenthesized_groups(text: str) -> Optional[List[str]]:
+    """Extract top-level ``(...)`` binder groups, or None if unbalanced."""
+    groups: List[str] = []
     i = 0
     n = len(text)
     while i < n:
@@ -219,11 +274,87 @@ def _extract_emitted_positivity_binders(lean_code: str) -> List[str]:
                     break
             i += 1
         if depth != 0:
-            return []
-        group = text[start:i].strip()
-        if _POSITIVITY_BINDER_RE.match(group):
-            binders.append(group)
-    return binders
+            return None
+        groups.append(text[start:i].strip())
+    return groups
+
+
+def _extract_emitted_binder_groups(lean_code: str) -> List[str]:
+    """The emitted top-level ``(...)`` binder groups in source order."""
+    header, error = _extract_theorem_header(lean_code)
+    if error or header is None:
+        return []
+    groups = _scan_parenthesized_groups(header["binders"])
+    return groups if groups is not None else []
+
+
+def _split_binder_group(group: str) -> Optional[Tuple[str, str]]:
+    """Split ``(names : type_or_prop)`` into ``(names, proposition_text)``."""
+    if not (group.startswith("(") and group.endswith(")")):
+        return None
+    inner = group[1:-1]
+    depth = 0
+    colon = None
+    for idx, ch in enumerate(inner):
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth -= 1
+        elif ch == ":" and depth == 0:
+            colon = idx
+            break
+    if colon is None:
+        return None
+    names = inner[:colon].strip()
+    proposition = inner[colon + 1:].strip()
+    if not names or not proposition:
+        return None
+    return names, proposition
+
+
+def _is_plain_type_binder(type_text: str) -> bool:
+    """True when *type_text* is a plain core type, not a hypothesis prop."""
+    normalized = _normalize_statement_whitespace(type_text)
+    if normalized in _PLAIN_BINDER_TYPES:
+        return True
+    if normalized.replace(" ", "") == "ℝ→ℝ":
+        return True
+    if _DOTTED_IDENTIFIER_RE.fullmatch(normalized):
+        return normalized.split(".", 1)[0] in _CORE_TYPE_ROOTS
+    return False
+
+
+def _extract_emitted_binder_propositions(lean_code: str) -> List[str]:
+    """Every emitted binder's text after the colon, in source order."""
+    propositions: List[str] = []
+    for group in _extract_emitted_binder_groups(lean_code):
+        split = _split_binder_group(group)
+        if split is None:
+            continue
+        _names, proposition = split
+        propositions.append(proposition)
+    return propositions
+
+
+def _extract_emitted_hypotheses(lean_code: str) -> List[str]:
+    """Emitted non-type hypothesis propositions, preserving binder order."""
+    hypotheses: List[str] = []
+    for group in _extract_emitted_binder_groups(lean_code):
+        split = _split_binder_group(group)
+        if split is None:
+            continue
+        _names, proposition = split
+        if not _is_plain_type_binder(proposition):
+            hypotheses.append(proposition)
+    return hypotheses
+
+
+def _extract_emitted_positivity_binders(lean_code: str) -> List[str]:
+    """The positivity/non-strict binders actually emitted in the theorem."""
+    return [
+        group for group in _extract_emitted_binder_groups(lean_code)
+        if _POSITIVITY_BINDER_RE.match(group)
+    ]
 
 
 def _strip_exact_type_ascriptions(text: str, lean_type: str) -> Optional[str]:
@@ -271,6 +402,56 @@ def _strip_exact_type_ascriptions(text: str, lean_type: str) -> Optional[str]:
     return "".join(out)
 
 
+def _verify_ode_statement_binding(
+    node: ASTNode,
+    lean_code: str,
+) -> Tuple[bool, str]:
+    """Fail-closed check that *lean_code* has the ODE consequence statement."""
+    consequence = ode_to_lean_consequence(node)
+    if consequence is None:
+        return False, (
+            "theorem binding check failed: unsupported ODE has no canonical "
+            "consequence statement"
+        )
+    header, error = _extract_theorem_header(lean_code)
+    if error or header is None:
+        return False, error or "theorem binding check failed: missing theorem header"
+    statement = header["statement"]
+    if not statement.strip():
+        return False, "theorem binding check failed: missing theorem statement"
+    if (_RAW_ODE_DERIVATIVE_RE.search(statement)
+            or _RAW_ODE_DERIVATIVE_RE.search(lean_code)):
+        return False, (
+            "theorem binding check failed: unbound derivative token "
+            "d<var>/dt in theorem"
+        )
+    expected_goal = consequence["goal"]
+    if (_normalize_statement_whitespace(statement)
+            != _normalize_statement_whitespace(expected_goal)):
+        return False, (
+            "theorem binding check failed: theorem statement mismatch "
+            f"(found {statement!r}, expected {expected_goal!r})"
+        )
+    emitted_hypotheses = _extract_emitted_hypotheses(lean_code)
+    if _hypothesis_matches_goal(emitted_hypotheses, [statement, expected_goal]):
+        return False, (
+            "theorem binding check failed: emitted hypothesis is identical "
+            "to the theorem goal"
+        )
+    expected_hypothesis = _normalize_statement_whitespace(
+        consequence["hypothesis"])
+    binder_propositions = _extract_emitted_binder_propositions(lean_code)
+    if not any(
+        _normalize_statement_whitespace(prop) == expected_hypothesis
+        for prop in binder_propositions
+    ):
+        return False, (
+            "theorem binding check failed: missing HasDerivAt hypothesis "
+            "binder matching the ODE consequence"
+        )
+    return True, ""
+
+
 def _verify_statement_binding(
     node: Optional[ASTNode],
     inferred_type: str,
@@ -284,6 +465,8 @@ def _verify_statement_binding(
     type-ascription wrapper for the inferred type; any other difference,
     malformed text, or parse failure fails closed.
     """
+    if isinstance(node, ODE):
+        return _verify_ode_statement_binding(node, lean_code)
     expected = ast_to_lean(node)
     if expected is None:
         return False, (
@@ -296,6 +479,12 @@ def _verify_statement_binding(
     statement = header["statement"]
     if not statement.strip():
         return False, "theorem binding check failed: missing theorem statement"
+    emitted_hypotheses = _extract_emitted_hypotheses(lean_code)
+    if _hypothesis_matches_goal(emitted_hypotheses, [statement, expected]):
+        return False, (
+            "theorem binding check failed: emitted hypothesis is identical "
+            "to the theorem goal"
+        )
 
     # Fast path: the statement text strict-parses.  Its reparsed canonical
     # AST must equal the canonical AST of the original expression.
@@ -1871,6 +2060,34 @@ class LeanAgenticPipeline:
             raise ValueError(
                 parse_error or f"unsupported statement: {expression!r}"
             )
+        if isinstance(node, ODE):
+            consequence = ode_to_lean_consequence(node)
+            if consequence is None:
+                raise ValueError(
+                    f"unsupported statement: cannot render ODE consequence "
+                    f"for {expression!r}"
+                )
+            state = consequence["state"]
+            scalar_vars = consequence["scalar_vars"]
+            division_vars = consequence["division_vars"]
+            rhs_lean = consequence["rhs_lean"]
+            binders = [f"({state} : ℝ → ℝ)"]
+            binders.extend(f"({v} : ℝ)" for v in sorted(scalar_vars))
+            binders.append("(t : ℝ)")
+            binders.append(f"(hODE : {consequence['hypothesis']})")
+            for v in division_vars:
+                v_ref = f"({state} t)" if v == state else v
+                binders.append(f"(h{v} : 0 < {v_ref})")
+            imports = (
+                "import Mathlib.Tactic\n"
+                "import Mathlib.Data.Real.Basic\n"
+                "import Mathlib.Analysis.Calculus.Deriv.Basic\n\n"
+            )
+            theorem = (
+                f"theorem qed_goal {' '.join(binders)} : "
+                f"{consequence['goal']} := by\n"
+            )
+            return imports + theorem
         lean_expression = ast_to_lean(node)
         if lean_expression is None:
             raise ValueError(
@@ -2046,6 +2263,9 @@ class LeanAgenticPipeline:
         
         # Get tactic candidates
         candidates = self.get_tactic_candidates(expression)
+        if isinstance(node, ODE):
+            ode_candidates = ['exact hODE.deriv', 'simpa using hODE.deriv']
+            candidates = list(dict.fromkeys(ode_candidates + list(candidates)))
         
         attempts = []
         for i, tactic in enumerate(candidates[:max_iterations]):
@@ -2493,7 +2713,8 @@ class LeanAgenticPipeline:
                     'inferred_type', 'free_vars', 'denominator_assumptions',
                     'statement_canonical', 'statement_hash', 'proof_sha256',
                     'axiom_report', 'input_ast_hash', 'binders',
-                    'positivity_assumptions', 'generated_statement',
+                    'positivity_assumptions', 'hypotheses',
+                    'generated_statement',
                     'lean_elaborated_statement',
                     'lean_elaborated_statement_hash',
                 ):
@@ -2514,7 +2735,10 @@ class LeanAgenticPipeline:
                             "final gate rejected: proof source/hash mismatch")
                     else:
                         node, free_vars, parse_error = parse_statement_strict(latex_input)
-                        canonical = ast_to_lean(node) if node is not None else None
+                        canonical = (
+                            _canonical_statement_for_node(node)
+                            if node is not None else None
+                        )
                         expected_input_ast_hash = (
                             hashlib.sha256(
                                 canonical_form(node).encode('utf-8')
@@ -2522,6 +2746,8 @@ class LeanAgenticPipeline:
                             if node is not None else None
                         )
                         header, header_error = _extract_theorem_header(lean_code)
+                        extracted_hypotheses = _extract_emitted_hypotheses(
+                            lean_code)
                         binding_ok = (
                             parse_error is None
                             and node is not None
@@ -2543,6 +2769,12 @@ class LeanAgenticPipeline:
                             == header['statement']
                             and result.get('positivity_assumptions')
                             == _extract_emitted_positivity_binders(lean_code)
+                            and result.get('hypotheses') == extracted_hypotheses
+                            and not _hypothesis_matches_goal(
+                                extracted_hypotheses,
+                                [canonical,
+                                 header.get('statement', '')],
+                            )
                         )
                         if not binding_ok:
                             _fail_final(
