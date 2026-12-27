@@ -1,0 +1,114 @@
+mission:
+  name: qed-27e-ast-only-inference
+  goal: |
+    Phase B AST-only type/tactic inference (do not commit). Make all edits
+    BEFORE running tests; run only focused verification commands; never run
+    the full QED pytest suite.
+
+    1. agentic_pipeline.py: remove reliance on text-regex classification
+       `is_ode` / `involves_derivative` and non-strict parse paths in type and
+       tactic inference:
+       - `_parse_statement(expression)` must use the strict parser
+         `parse_statement_strict` only (return the AST node when error is None
+         and node is not None, else None). Do not fall back to
+         parse_equation/tokenize/parse_expression.
+       - `_type_requirements(expression)` must derive ODE requirements from
+         the parsed AST node: parse strictly; if node is ODE or
+         is_derivative(node), requirements = {'ODE'}; otherwise collect type
+         requirements from the node. Remove the text check
+         `if is_ode(expression) or involves_derivative(expression)`.
+       - `_shape_from_node(node)` must handle ODE nodes from the strict parser:
+         `is_derivative` true for ODE, and shape features for an ODE (division,
+         field division, powers, numerals, numeric ops, etc.) are read from
+         node.rhs rather than silently false; identity/ordering shapes stay
+         false for ODE unless applicable. Do not inspect source text.
+       - `_goal_in_context` must parse local hypothesis propositions with the
+         strict parser (no parse_equation non-strict call).
+       - Remove now-unused imports of is_ode, involves_derivative,
+         parse_equation, tokenize, normalize_implicit_multiplication,
+         parse_expression from agentic_pipeline.py if nothing else needs them.
+       - Preserve all existing public behavior for valid statements, including
+         get_tactic_candidates ODE tests, select_tactic derivative goal test,
+         _suggest_type ODE test, generate_lean_code compatibility.
+    2. parser.py: make is_ode and involves_derivative AST-based rather than
+       raw text-regex heuristics while keeping legacy public behavior:
+       - is_ode(expression): parse via strict parser/AST and return True only
+         when the parsed node is an ODE (malformed/colliding ODEs fail False).
+       - is_derivative(node): return True for an ODE node and keep existing
+         AST division recognition for expression ASTs.
+       - involves_derivative(expression): parse to AST first (strict statement
+         when valid, otherwise parse an expression AST for legacy bare inputs
+         such as `dx/dt`) and return is_derivative(node); no `re.search` on
+         text to recognize derivative syntax.
+    3. Tests in test_pipeline.py (do not weaken existing tests):
+       - add AST-only inference tests that monkeypatch parser.is_ode and
+         parser.involves_derivative to raise AssertionError and verify
+         `_suggest_type('dA_liver/dt = Q * (C_p - C_liver / Kp)') == 'Real'`,
+         `_suggest_type('dA_gut/dt + dA_central/dt = 0') == 'Real'`,
+         get_tactic_candidates ODE equations return the ODE compound tactic
+         first, and select_tactic on the derivative goal still returns
+         field_simp; also verify `_parse_statement` rejects malformed/unknown
+         macro/bare strings instead of non-strictly parsing them.
+       - keep/update parser is_ode/involves_derivative tests so
+         `dx/dt` remains derivative-positive and ordinary ratios stay false.
+constraints:
+  - "Only modify agentic_pipeline.py, parser.py, test_pipeline.py; do not commit; no sorry/sorryAx/admit or axioms outside ALLOWED_AXIOMS."
+  - "Do not run full pytest; focused verification commands only; do not read/write ../.tether-operator or /Users/tom/Documents/apps/.tether-operator; do not access ../tether."
+git_state_guard: true
+sandbox_mode: enforce
+require_change: true
+allowed_paths:
+  - agentic_pipeline.py
+  - parser.py
+  - test_pipeline.py
+  - .ruff_cache/**
+  - .pytest_cache/**
+  - .mypy_cache/**
+  - "**/__pycache__/**"
+  - output.lean
+  - traces.json
+forbidden_paths:
+  - .git/**
+  - .tether/**
+  - ../.tether-operator/**
+  - /Users/tom/Documents/apps/.tether-operator/**
+  - ../tether/**
+verification:
+  clean_room: true
+  clean_room_copy:
+    - .lake
+  commands:
+    - "python3 -m pytest test_pipeline.py -q -p no:cacheprovider -k 'tactic_candidates or select_tactic or suggest_type or involves_derivative or is_ode or ast_only or goal_in_context or lean_rendering'"
+    - "python3 -m pytest test_semantic_binding.py test_derivative_ode.py -q -p no:cacheprovider"
+    - "python3 -m pytest test_parser_mutation.py test_semantic_closure.py -q -p no:cacheprovider"
+  probes:
+    - command: "python3 -m pytest test_pipeline.py -q -p no:cacheprovider -k 'tactic_candidates or select_tactic or suggest_type or involves_derivative or is_ode or ast_only or goal_in_context or lean_rendering'"
+      contains: "passed"
+  timeout_seconds: 600
+  auto_probes:
+    enabled: false
+review:
+  enabled: true
+  required: true
+  adapter: command
+  retry_on_rejection: false
+recovery:
+  max_attempts: 2
+budget:
+  max_wall_seconds: 1800
+  max_sends: 6
+adapter: opencode
+required_model: opencode-go/deepseek-v4.1-flash
+adapters:
+  opencode:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: "1500"
+    timeout_seconds: 1600
+  command:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: "1500"
+    timeout_seconds: 1600
