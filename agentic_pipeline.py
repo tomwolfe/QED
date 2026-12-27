@@ -657,7 +657,16 @@ def to_lean_expression(expression: str) -> str:
         raise ValueError(
             parse_error or f"unsupported statement: {expression!r}"
         )
-    rendered = ast_to_lean(node)
+    if isinstance(node, ODE):
+        rhs = ast_to_lean(node.rhs)
+        if rhs is None:
+            raise ValueError(
+                f"unsupported statement: cannot render canonical Lean for "
+                f"{expression!r}"
+            )
+        rendered = 'd' + node.var + '/dt = ' + rhs
+    else:
+        rendered = ast_to_lean(node)
     if rendered is None:
         raise ValueError(
             f"unsupported statement: cannot render canonical Lean for "

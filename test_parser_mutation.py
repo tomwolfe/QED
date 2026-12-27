@@ -43,7 +43,7 @@ def test_ast_reprs_and_defaults():
     (P.Le(P.Var("x"), P.Num(1)), "x \u2264 1"),
     (P.Gt(P.Var("x"), P.Num(1)), "x > 1"),
     (P.Ge(P.Var("x"), P.Num(1)), "x \u2265 1"),
-    (P.ODE("A", P.Var("k")), "dA/dt = k"),
+    (P.ODE("A", P.Var("k")), None),
     (P.ODE("1bad", P.Var("k")), None),
     (P.ODE("A", P.Forall("x", P.Num(1))), None),
     (P.QualifiedApp("Nat.succ", P.Num(0)), "Nat.succ 0"),
@@ -361,12 +361,12 @@ def test_parser_deep_edge_branches(monkeypatch):
     import subprocess, sys
     # _strict_parse_expression_text empty-after-macro-expansion branch
     assert P._strict_parse_expression_text(r"\left") == (None, "empty expression")
-    # ODE unsupported printer fails closed (forced via monkeypatch)
-    real_ast_to_lean = P.ast_to_lean
-    monkeypatch.setattr(P, "ast_to_lean", lambda node: None if isinstance(node, P.ODE) else real_ast_to_lean(node))
+    # ODE consequence rendering fails closed (forced via monkeypatch)
+    real_ode_consequence = P.ode_to_lean_consequence
+    monkeypatch.setattr(P, "ode_to_lean_consequence", lambda node: None)
     node, fv, err = P.parse_statement_strict("dA/dt = k")
     assert node is None and fv == [] and "unsupported ODE" in err
-    monkeypatch.setattr(P, "ast_to_lean", real_ast_to_lean)
+    monkeypatch.setattr(P, "ode_to_lean_consequence", real_ode_consequence)
     # _walk handles a malformed None child without crashing
     assert P.has_flow_gradient_structure(P.BinOp(None, "+", P.Num(1))) is False
     # discrete-step branch when ast_to_latex lacks '='

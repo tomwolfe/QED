@@ -766,14 +766,121 @@ def ast_to_lean(node: Optional[ASTNode]) -> Optional[str]:
             return None
         symbol = {Eq: '=', Ne: '≠', Lt: '<', Le: '≤', Gt: '>', Ge: '≥'}[type(node)]
         return left + ' ' + symbol + ' ' + right
-    if isinstance(node, ODE):
-        if not isinstance(node.var, str) or not re.fullmatch(r'[A-Za-z_]\w*', node.var):
-            return None
-        rhs = ast_to_lean(node.rhs)
-        if rhs is None:
-            return None
-        return 'd' + node.var + '/dt = ' + rhs
     return None
+
+
+def _substitute_ode_state(node: Optional[ASTNode], state: str) -> Optional[ASTNode]:
+    """Rebuild *node* so Var(state) becomes the application ``(state t)``."""
+    if node is None:
+        return None
+    if isinstance(node, Var):
+        if not isinstance(node.name, str) or not node.name:
+            return None
+        if node.name == state:
+            return Var('(' + state + ' t)')
+        return Var(node.name)
+    if isinstance(node, Num):
+        if isinstance(node.value, bool) or not isinstance(node.value, int):
+            return None
+        return Num(node.value, node.is_float)
+    if isinstance(node, QualifiedApp):
+        arg = _substitute_ode_state(node.arg, state)
+        if arg is None:
+            return None
+        return QualifiedApp(node.func, arg)
+    if isinstance(node, Neg):
+        expr = _substitute_ode_state(node.expr, state)
+        if expr is None:
+            return None
+        return Neg(expr)
+    if isinstance(node, BinOp):
+        left = _substitute_ode_state(node.left, state)
+        right = _substitute_ode_state(node.right, state)
+        if left is None or right is None:
+            return None
+        return BinOp(left, node.op, right)
+    if isinstance(node, (Eq, Ne, Lt, Le, Gt, Ge)):
+        left = _substitute_ode_state(node.left, state)
+        right = _substitute_ode_state(node.right, state)
+        if left is None or right is None:
+            return None
+        return type(node)(left, right)
+    return None
+
+
+def _collect_division_numerator_vars(node: Optional[ASTNode], result: set[str]) -> None:
+    """Add variables occurring in the numerator of every ``/`` node."""
+    if node is None:
+        return
+    if isinstance(node, BinOp):
+        if node.op == '/':
+            _collect_vars(node.left, result)
+        _collect_division_numerator_vars(node.left, result)
+        _collect_division_numerator_vars(node.right, result)
+    elif isinstance(node, Neg):
+        _collect_division_numerator_vars(node.expr, result)
+    elif isinstance(node, QualifiedApp):
+        _collect_division_numerator_vars(node.arg, result)
+    elif isinstance(node, (Eq, Ne, Lt, Le, Gt, Ge)):
+        _collect_division_numerator_vars(node.left, result)
+        _collect_division_numerator_vars(node.right, result)
+
+
+def ode_to_lean_consequence(node: Optional[ASTNode]) -> Optional[dict]:
+    """Render a valid ODE node as Lean hypothesis and consequence fragments.
+
+    The state variable is treated as a theorem-local function applied as
+    ``(<state> t)``, with one time variable ``t``.  The result carries the
+    state name, sorted scalar variables, division-variable names, the Lean
+    right-hand side, the ``HasDerivAt`` hypothesis and the ``deriv`` goal.
+
+    Fails closed (returns ``None``) for non-ODE nodes, invalid identifiers,
+    unsupported right-hand sides, or any collision among emitted binder names.
+    """
+    if not isinstance(node, ODE):
+        return None
+    state = node.var
+    if not isinstance(state, str) or not re.fullmatch(r'[A-Za-z_]\w*', state):
+        return None
+    try:
+        rhs_vars = extract_free_variables(node.rhs)
+        division_vars = find_division_variables(node.rhs)
+        _collect_division_numerator_vars(node.rhs, division_vars)
+    except (TypeError, ValueError):
+        return None
+
+    for name in rhs_vars:
+        if not isinstance(name, str) or not re.fullmatch(r'[A-Za-z_]\w*', name):
+            return None
+    scalar_vars = sorted(v for v in rhs_vars if v != state)
+
+    if any(not isinstance(v, str) for v in division_vars):
+        return None
+    binder_names = [state] + scalar_vars + ['t', 'hODE']
+    for v in sorted(division_vars):
+        positivity_binder = 'h' + v
+        if not re.fullmatch(r'[A-Za-z_]\w*', positivity_binder):
+            return None
+        binder_names.append(positivity_binder)
+    if any(not re.fullmatch(r'[A-Za-z_]\w*', name) for name in binder_names):
+        return None
+    if len(binder_names) != len(set(binder_names)):
+        return None
+
+    rebuilt_rhs = _substitute_ode_state(node.rhs, state)
+    if rebuilt_rhs is None:
+        return None
+    rhs_lean = ast_to_lean(rebuilt_rhs)
+    if rhs_lean is None:
+        return None
+    return {
+        'state': state,
+        'scalar_vars': scalar_vars,
+        'division_vars': sorted(division_vars),
+        'rhs_lean': rhs_lean,
+        'hypothesis': 'HasDerivAt ' + state + ' ' + rhs_lean + ' t',
+        'goal': 'deriv ' + state + ' t = ' + rhs_lean,
+    }
 
 
 def _unsupported_latex_macro(expr: str) -> Optional[str]:
@@ -875,8 +982,8 @@ def parse_statement_strict(
         ode, ode_vars = parse_ode(expanded)
         if ode is None:
             return (None, [], 'malformed ODE: right-hand side must be a complete expression')
-        if ast_to_lean(ode) is None:
-            return (None, [], 'unsupported ODE: cannot render canonical Lean statement')
+        if ode_to_lean_consequence(ode) is None:
+            return (None, [], 'unsupported ODE: cannot render Lean consequence or has binder-name collision')
         return (ode, sorted(set(ode_vars or [])), None)
 
     rel_matches = list(re.finditer(r'!=|>=|<=|[<>]|(?<![<>=!])=', expanded))

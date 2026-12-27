@@ -32,6 +32,7 @@ from parser import (
     is_discrete_step_conservation,
     normalize_implicit_multiplication,
     normalize_implicit_multiplication_expression,
+    ode_to_lean_consequence,
     parse,
     parse_equation,
     parse_factor,
@@ -367,9 +368,7 @@ def test_ast_to_lean_uses_ast_nodes_and_rejects_unsupported_nodes():
     assert ast_to_lean(Gt(Num(0), Neg(Var("x")))) == "0 > (-x)"
     assert ast_to_lean(Ge(Var("x"), Num(2))) == "x ≥ 2"
 
-    assert ast_to_lean(ODE("A_1", BinOp(Var("k"), "*", Var("A_1")))) == (
-        "dA_1/dt = (k * A_1)"
-    )
+    assert ast_to_lean(ODE("A_1", BinOp(Var("k"), "*", Var("A_1")))) is None
 
     # Same AST from different surface spellings produces the same Lean text.
     latex_node, _ = _assert_ok(r"\frac{a}{b} = c")
@@ -395,10 +394,27 @@ def test_strict_parser_accepts_complete_ode_and_rejects_malformed_ode():
     assert isinstance(node, ODE)
     assert node.var == "A_1"
     assert repr(node.rhs) == "BinOp(Neg(Var('k')), '*', Var('A_1'))"
-    assert ast_to_lean(node) == "dA_1/dt = ((-k) * A_1)"
+    assert ast_to_lean(node) is None
     assert free_vars == ["A_1", "k"]
+    consequence = ode_to_lean_consequence(node)
+    assert consequence == {
+        "state": "A_1",
+        "scalar_vars": ["k"],
+        "division_vars": [],
+        "rhs_lean": "((-k) * (A_1 t))",
+        "hypothesis": "HasDerivAt A_1 ((-k) * (A_1 t)) t",
+        "goal": "deriv A_1 t = ((-k) * (A_1 t))",
+    }
 
     _assert_fail_closed("dA_1/dt =", "malformed ODE")
+
+
+def test_ode_consequence_rejects_binder_name_collisions_fail_closed():
+    for source in ("dODE/dt = 1 / ODE", "dA/dt = 1 / A + hA"):
+        ode, _ = parse_ode(source)
+        assert ode is not None
+        assert ode_to_lean_consequence(ode) is None
+        _assert_fail_closed(source, "unsupported ODE")
 
 
 def test_strict_parser_fails_closed_on_malformed_and_unbalanced_input():
@@ -431,7 +447,7 @@ def test_existing_public_parser_helpers_remain_compatible():
 
     ode, ode_vars = parse_ode("dA_1/dt = -k * A_1")
     assert isinstance(ode, ODE)
-    assert ast_to_lean(ode) == "dA_1/dt = ((-k) * A_1)"
+    assert ast_to_lean(ode) is None
     assert ode_vars == ["A_1", "k"]
 
 
