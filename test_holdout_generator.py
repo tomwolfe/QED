@@ -6,6 +6,7 @@ sealed holdout seed is never read, guessed, or referenced by these tests.
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import hmac
 import json
@@ -13,6 +14,7 @@ from pathlib import Path
 
 import pytest
 
+import evaluate_holdout as evaluator
 import parser as qed_parser
 import sealed_holdout_generator as gen
 
@@ -397,3 +399,238 @@ def test_committed_holdout_seed_hashes_file_is_valid():
     for value in entry.values():
         assert isinstance(value, str)
     assert gen.load_commitment(COMMITMENT_PATH) == entry
+
+
+class _FakeHoldoutPipeline:
+    def __init__(
+        self,
+        *,
+        fail_substring: str | None = None,
+        semantic_mismatch: bool = False,
+    ) -> None:
+        self.fail_substring = fail_substring
+        self.semantic_mismatch = semantic_mismatch
+        self.seen: list[str] = []
+
+    def run(self, latex: str) -> dict[str, bool]:
+        self.seen.append(latex)
+        success = not (
+            self.fail_substring is not None
+            and self.fail_substring in latex
+        )
+        result: dict[str, bool] = {"success": success}
+        if self.semantic_mismatch:
+            result["semantic_mismatch"] = True
+        return result
+
+
+def _generated_test_corpus() -> dict:
+    return gen.generate_corpus(TEST_SEED, _entry_for(TEST_SEED))
+
+
+def test_evaluate_corpus_aggregate_utility_metrics():
+    corpus = _generated_test_corpus()
+    pipeline = _FakeHoldoutPipeline(fail_substring="dt =")
+    evaluation = evaluator.evaluate_corpus(corpus, pipeline)
+
+    assert evaluation["schema"] == "qed-holdout-evaluation/v1"
+    assert set(evaluation) == {
+        "schema",
+        "shapes",
+        "utility_total",
+        "utility_verified",
+        "semantic_mismatch_count",
+        "malformed_total",
+        "malformed_rejected",
+        "unknown_macro_total",
+        "unknown_macro_rejected",
+        "adversarial_mismatch_count",
+    }
+    assert set(evaluation["shapes"]) == set(gen.SHAPES)
+    for shape in gen.SHAPES:
+        stats = evaluation["shapes"][shape]
+        expected_verified = 0 if shape == "derivative_ode" else 30
+        assert stats == {
+            "total": 30,
+            "verified": expected_verified,
+            "success_rate": round(expected_verified / 30, 4),
+        }
+    assert evaluation["utility_total"] == 270
+    assert evaluation["utility_verified"] == 240
+    assert evaluation["semantic_mismatch_count"] == 0
+
+
+def test_evaluate_corpus_counts_pipeline_semantic_mismatch():
+    corpus = _generated_test_corpus()
+    evaluation = evaluator.evaluate_corpus(
+        corpus, _FakeHoldoutPipeline(semantic_mismatch=True)
+    )
+    assert evaluation["utility_total"] == 270
+    assert evaluation["semantic_mismatch_count"] == evaluation["utility_total"]
+
+
+def test_evaluate_corpus_fail_closed_classes_and_semantic_mutation():
+    corpus = _generated_test_corpus()
+    baseline = evaluator.evaluate_corpus(corpus, _FakeHoldoutPipeline())
+    assert baseline["malformed_total"] > 0
+    assert baseline["malformed_rejected"] == baseline["malformed_total"]
+    assert baseline["unknown_macro_total"] > 0
+    assert (
+        baseline["unknown_macro_rejected"]
+        == baseline["unknown_macro_total"]
+    )
+    assert baseline["semantic_mismatch_count"] == 0
+    assert baseline["adversarial_mismatch_count"] == 0
+
+    mutated = copy.deepcopy(corpus)
+    target = next(
+        case
+        for case in mutated["semantic_cases"]
+        if case["class"] == "malformed"
+    )
+    target["expected"]["parses"] = not target["expected"]["parses"]
+    evaluation = evaluator.evaluate_corpus(
+        mutated, _FakeHoldoutPipeline()
+    )
+    assert evaluation["semantic_mismatch_count"] > 0
+    assert evaluation["adversarial_mismatch_count"] > 0
+
+
+def test_evaluate_corpus_empty_shape_success_rate_is_zero():
+    corpus = _generated_test_corpus()
+    corpus["utility_cases"]["reflexive"] = []
+    evaluation = evaluator.evaluate_corpus(
+        corpus, _FakeHoldoutPipeline()
+    )
+    assert evaluation["shapes"]["reflexive"] == {
+        "total": 0,
+        "verified": 0,
+        "success_rate": 0.0,
+    }
+    assert evaluation["utility_total"] == 240
+
+
+def test_evaluate_no_case_leakage_serialized_and_cli_failure(
+    tmp_path, capsys, monkeypatch
+):
+    marked_id = "SYNTHETIC_MARKED_CASE_ID_9f3a7c"
+    marked_latex = "SYNTHETIC_MARKED_LATEX_7c1e = 0"
+    corpus = _generated_test_corpus()
+    corpus["utility_cases"]["reflexive"][0]["id"] = marked_id
+    corpus["utility_cases"]["reflexive"][0]["latex"] = marked_latex
+
+    evaluation = evaluator.evaluate_corpus(
+        corpus, _FakeHoldoutPipeline()
+    )
+    serialized = json.dumps(evaluation, ensure_ascii=True)
+    assert marked_id not in serialized
+    assert marked_latex not in serialized
+
+    valid_corpus_path = tmp_path / "corpus.json"
+    valid_corpus_path.write_text(
+        json.dumps(corpus, ensure_ascii=True), encoding="utf-8"
+    )
+
+    class _RaisingPipeline:
+        def __init__(self, **kwargs):
+            self.kwargs = kwargs
+
+        def run(self, latex: str):
+            raise RuntimeError(f"{marked_id}:{marked_latex}")
+
+    monkeypatch.setattr(evaluator, "LeanAgenticPipeline", _RaisingPipeline)
+    failed_out = tmp_path / "failed.json"
+    rc = evaluator.main(
+        [
+            "--corpus",
+            str(valid_corpus_path),
+            "--out",
+            str(failed_out),
+        ]
+    )
+    captured = capsys.readouterr()
+    assert rc != 0
+    assert not failed_out.exists()
+    assert marked_id not in captured.out
+    assert marked_latex not in captured.out
+    assert marked_id not in captured.err
+    assert marked_latex not in captured.err
+
+    invalid = copy.deepcopy(corpus)
+    invalid["schema"] = "not-the-corpus-schema"
+    invalid_corpus_path = tmp_path / "invalid_corpus.json"
+    invalid_corpus_path.write_text(
+        json.dumps(invalid, ensure_ascii=True), encoding="utf-8"
+    )
+    invalid_out = tmp_path / "invalid_out.json"
+    rc = evaluator.main(
+        [
+            "--corpus",
+            str(invalid_corpus_path),
+            "--out",
+            str(invalid_out),
+        ]
+    )
+    captured = capsys.readouterr()
+    assert rc != 0
+    assert not invalid_out.exists()
+    assert marked_id not in captured.out
+    assert marked_latex not in captured.out
+    assert marked_id not in captured.err
+    assert marked_latex not in captured.err
+
+
+@pytest.mark.parametrize(
+    "mutation",
+    [
+        lambda c: c.pop("schema"),
+        lambda c: c.__setitem__("schema", "wrong"),
+        lambda c: c.__setitem__("generator", "wrong"),
+        lambda c: c.__setitem__("seed_sha256", "z" * 64),
+        lambda c: c.__setitem__("shapes", list(reversed(c["shapes"]))),
+        lambda c: c.__setitem__("utility_cases", []),
+        lambda c: c["utility_cases"].pop("reflexive"),
+        lambda c: c["utility_cases"]["reflexive"][0].__setitem__(
+            "shape", "polynomial"
+        ),
+        lambda c: c["utility_cases"]["reflexive"][0].pop("latex"),
+        lambda c: c.__setitem__("semantic_cases", {}),
+        lambda c: c["semantic_cases"][0].pop("class"),
+        lambda c: c["semantic_cases"][0].__setitem__(
+            "class", "unknown_class"
+        ),
+        lambda c: c["semantic_cases"][0]["expected"].__setitem__(
+            "parses", "yes"
+        ),
+        lambda c: c["semantic_cases"][0]["expected"].pop(
+            "must_fail_closed"
+        ),
+    ],
+)
+def test_invalid_corpus_fails_closed(mutation):
+    corpus = copy.deepcopy(_generated_test_corpus())
+    mutation(corpus)
+    with pytest.raises((evaluator.HoldoutError, ValueError)):
+        evaluator.evaluate_corpus(corpus, _FakeHoldoutPipeline())
+
+
+def test_invalid_corpus_cli_writes_no_output(tmp_path, capsys):
+    corpus = copy.deepcopy(_generated_test_corpus())
+    corpus["schema"] = "invalid"
+    corpus_path = tmp_path / "invalid.json"
+    corpus_path.write_text(json.dumps(corpus), encoding="utf-8")
+    out = tmp_path / "should_not_exist.json"
+    rc = evaluator.main(["--corpus", str(corpus_path), "--out", str(out)])
+    captured = capsys.readouterr()
+    assert rc != 0
+    assert not out.exists()
+    assert captured.out == ""
+
+    malformed_path = tmp_path / "malformed.json"
+    malformed_path.write_text("{not valid json", encoding="utf-8")
+    out2 = tmp_path / "should_not_exist_2.json"
+    rc = evaluator.main(["--corpus", str(malformed_path), "--out", str(out2)])
+    captured = capsys.readouterr()
+    assert rc != 0
+    assert not out2.exists()
+    assert captured.out == ""
