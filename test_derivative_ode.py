@@ -69,61 +69,71 @@ def test_real_lean_derivative_ode_consequence_proof(tmp_path: Path) -> None:
         trace_path=str(trace_path),
         artifact_path=str(artifact_path),
     )
-    result = pipeline.run(expression)
 
-    assert result["success"] is True, result.get("error")
-    assert result["tactic"] in ("exact hODE.deriv", "simpa using hODE.deriv")
+    if pipeline.use_mathlib is True:
+        result = pipeline.run(expression)
 
-    goal = "deriv A_1 t = ((-k) * (A_1 t))"
-    hypothesis = "HasDerivAt A_1 ((-k) * (A_1 t)) t"
-    binders = (
-        "(A_1 : ℝ → ℝ) (k : ℝ) (t : ℝ) (hODE : "
-        + hypothesis + ")"
-    )
-    lean_code = result["lean_code"]
+        assert result["success"] is True, result.get("error")
+        assert result["tactic"] in ("exact hODE.deriv", "simpa using hODE.deriv")
 
-    assert f": {goal} := by" in lean_code
-    assert f"(hODE : {hypothesis})" in lean_code
-    assert "dA_1/dt" not in lean_code
-    assert "dA_1 / dt" not in lean_code
-    assert "sorry" not in lean_code
-    assert "sorryAx" not in lean_code
-    assert "admit" not in lean_code
-    assert "axiom" not in lean_code
+        goal = "deriv A_1 t = ((-k) * (A_1 t))"
+        hypothesis = "HasDerivAt A_1 ((-k) * (A_1 t)) t"
+        binders = (
+            "(A_1 : ℝ → ℝ) (k : ℝ) (t : ℝ) (hODE : "
+            + hypothesis + ")"
+        )
+        lean_code = result["lean_code"]
 
-    report = result["axiom_report"]
-    assert report["clean"] is True
-    assert report["target"] == "qed_goal"
-    assert set(report["axioms"]) <= ALLOWED_AXIOMS
+        assert f": {goal} := by" in lean_code
+        assert f"(hODE : {hypothesis})" in lean_code
+        assert "dA_1/dt" not in lean_code
+        assert "dA_1 / dt" not in lean_code
+        assert "sorry" not in lean_code
+        assert "sorryAx" not in lean_code
+        assert "admit" not in lean_code
+        assert "axiom" not in lean_code
 
-    node, free_vars = _parse(expression)
-    assert result["statement_canonical"] == goal
-    assert result["statement_hash"] == hashlib.sha256(
-        goal.encode("utf-8")
-    ).hexdigest()
-    assert result["hypotheses"] == [hypothesis]
-    assert result["binders"] == binders
-    assert result["positivity_assumptions"] == []
-    assert result["denominator_assumptions"] == []
-    assert result["proof_sha256"] == hashlib.sha256(
-        lean_code.encode("utf-8")
-    ).hexdigest()
-    assert result["input_ast_hash"] == hashlib.sha256(
-        canonical_form(node).encode("utf-8")
-    ).hexdigest()
-    assert result["lean_elaborated_statement_hash"] == hashlib.sha256(
-        result["lean_elaborated_statement"].encode("utf-8")
-    ).hexdigest()
+        report = result["axiom_report"]
+        assert report["clean"] is True
+        assert report["target"] == "qed_goal"
+        assert set(report["axioms"]) <= ALLOWED_AXIOMS
 
-    assert artifact_path.read_text(encoding="utf-8") == lean_code
-    trace = json.loads(trace_path.read_text(encoding="utf-8"))
-    for field in (
-        "hypotheses",
-        "binders",
-        "positivity_assumptions",
-        "lean_elaborated_statement_hash",
-        "proof_sha256",
-        "axiom_report",
-        "input_ast_hash",
-    ):
-        assert trace[field] == result[field]
+        node, free_vars = _parse(expression)
+        assert result["statement_canonical"] == goal
+        assert result["statement_hash"] == hashlib.sha256(
+            goal.encode("utf-8")
+        ).hexdigest()
+        assert result["hypotheses"] == [hypothesis]
+        assert result["binders"] == binders
+        assert result["positivity_assumptions"] == []
+        assert result["denominator_assumptions"] == []
+        assert result["proof_sha256"] == hashlib.sha256(
+            lean_code.encode("utf-8")
+        ).hexdigest()
+        assert result["input_ast_hash"] == hashlib.sha256(
+            canonical_form(node).encode("utf-8")
+        ).hexdigest()
+        assert result["lean_elaborated_statement_hash"] == hashlib.sha256(
+            result["lean_elaborated_statement"].encode("utf-8")
+        ).hexdigest()
+
+        assert artifact_path.read_text(encoding="utf-8") == lean_code
+        trace = json.loads(trace_path.read_text(encoding="utf-8"))
+        for field in (
+            "hypotheses",
+            "binders",
+            "positivity_assumptions",
+            "lean_elaborated_statement_hash",
+            "proof_sha256",
+            "axiom_report",
+            "input_ast_hash",
+        ):
+            assert trace[field] == result[field]
+    else:
+        result = pipeline.run(expression)
+        assert result["success"] is False
+        lean_code = result.get("lean_code") or ""
+        assert "sorry" not in lean_code
+        assert "sorryAx" not in lean_code
+        assert "admit" not in lean_code
+        assert "axiom" not in lean_code

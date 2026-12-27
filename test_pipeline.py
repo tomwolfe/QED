@@ -1881,7 +1881,7 @@ def test_agentic_adapter_called_on_failure(monkeypatch: Any) -> None:
             call_count[0] += 1
             return type('Result', (), {
                 'returncode': 0,
-                'stdout': 'qed_goal : 0 = 0\n',
+                'stdout': 'qed_goal : 0 < 1\n',
                 'stderr': '',
             })()
         call_count[0] += 1

@@ -19,9 +19,11 @@ from agentic_pipeline import (
 )
 from parser import (
     ODE,
+    ast_to_latex,
     ast_to_lean,
     canonical_form,
     extract_free_variables,
+    ode_to_lean_consequence,
     parse_ode,
     parse_statement_strict,
 )
@@ -76,6 +78,28 @@ def _assert_ast_bindings(
         assert forbidden not in free_vars
 
     canonical = ast_to_lean(node)
+    if isinstance(node, ODE):
+        assert canonical is None
+        canonical_ast = canonical_form(node)
+        assert canonical_ast
+        assert canonical_ast != "<none>"
+        expected_ast_hash = _sha256(canonical_ast)
+        latex = ast_to_latex(node)
+        assert latex
+        consequence = ode_to_lean_consequence(node)
+        assert consequence is not None
+        assert "Q10" in consequence["goal"]
+        assert "k" in consequence["goal"]
+        assert "dQ10/dt" not in consequence["goal"]
+        return {
+            "node": node,
+            "free_vars": free_vars,
+            "canonical": latex,
+            "canonical_ast": canonical_ast,
+            "input_ast_hash": expected_ast_hash,
+            "consequence": consequence,
+        }
+
     assert canonical is not None
     canonical_ast = canonical_form(node)
     assert canonical_ast
