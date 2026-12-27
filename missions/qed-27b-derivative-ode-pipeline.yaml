@@ -1,0 +1,145 @@
+mission:
+  name: qed-27b-derivative-ode-pipeline
+  goal: |
+    Phase B derivative_ode consequence semantics, pipeline step (do not
+    commit). Keep the declared shape name "derivative_ode" and all floors
+    unchanged. Work efficiently: make ALL edits BEFORE running tests, never
+    run the full QED pytest suite, never loop over real Lean variants, and
+    only run the focused verification commands. parser.py already has
+    ode_to_lean_consequence(node) returning a dict with state, scalar_vars,
+    division_vars, rhs_lean, hypothesis, goal and fail-closed collisions.
+
+    1. agentic_pipeline.py generate_lean_code for ODE nodes:
+       - Do not call ast_to_lean(ODE) (it now returns None). Use
+         ode_to_lean_consequence(node); if None raise ValueError.
+       - Imports exactly:
+         import Mathlib.Tactic
+         import Mathlib.Data.Real.Basic
+         import Mathlib.Analysis.Calculus.Deriv.Basic
+       - Deterministic theorem header binders, for example for
+         dA_1/dt = -k * A_1:
+         theorem qed_goal (A_1 : ℝ → ℝ) (k : ℝ) (t : ℝ) (hODE : HasDerivAt A_1 ((-k) * (A_1 t)) t) : deriv A_1 t = ((-k) * (A_1 t)) := by
+         State binder first `({state} : ℝ → ℝ)`, then sorted scalar free vars
+         `(v : ℝ)`, then `(t : ℝ)`, then `(hODE : HasDerivAt {state} {rhs_lean} t)`, then positivity/nonstrict binders if any (for division
+         variables emit `(h{v} : 0 < {v_ref})` where v_ref is `(state t)` for
+         the state var else v). The theorem statement must be the consequence
+         goal `deriv {state} t = {rhs_lean}` (no type ascription needed).
+       - Non-ODE behavior unchanged.
+    2. execute_tactic_loop for ODE nodes: try tactic candidates
+       `exact hODE.deriv` and `simpa using hODE.deriv` (deduplicated, in that
+       order) before existing get_tactic_candidates candidates, WITHOUT
+       changing get_tactic_candidates public behavior/tests. No sorry/admit/
+       axiom outside ALLOWED_AXIOMS.
+    3. Hypotheses field and fail-closed binding:
+       - Add a pure helper extracting emitted binder groups and classify each
+         binder as plain type (ℝ, ℝ → ℝ, Real, Nat, Int, Rat, Bool, ℕ, ℤ,
+         ℚ, or dotted core types) versus hypothesis proposition. build_statement_binding MUST add key
+         "hypotheses" listing every emitted non-type hypothesis proposition
+         (proposition text after the colon, preserving order), e.g. for
+         `(x y : ℝ) (hy : 0 < y)` hypotheses == ["0 < y"]; for an ODE theorem
+         hypotheses includes the HasDerivAt proposition (and any positivity
+         propositions).
+       - Fail closed: in build_statement_binding AND _verify_statement_binding
+         AND the final run() gate, if ANY emitted hypothesis proposition is
+         identical (whitespace-normalized) to the theorem goal statement
+         (normalized statement/header statement), raise ValueError in
+         build_statement_binding and return failure / final-gate rejection in
+         validation paths. This applies to non-ODE and ODE theorems.
+       - build_statement_binding for ODE: statement_canonical = helper goal
+         (`deriv state t = rhs`), statement_hash = sha256(goal), input_ast_hash
+         = sha256(canonical_form(node)) as before; non-ODE unchanged except
+         new hypotheses key.
+       - _verify_statement_binding for ODE: require header statement equals
+         helper goal (whitespace-normalized), require the header has a binder
+         whose proposition (whitespace-normalized) equals helper hypothesis
+         `HasDerivAt ...`, reject any hypothesis identical to the goal, and
+         reject any theorem statement/lean_code containing an unbound
+         `d<var>/dt` token. Non-ODE path keeps existing binding check plus the
+         hypothesis-vs-goal fail-closed check.
+       - Final run() gate: include "hypotheses" in the required metadata
+         equality against the extracted hypotheses and add it to the keys
+         stripped by the failure gate; handle ODE canonical statement/hash
+         (deriv consequence goal) instead of ast_to_lean(ODE) so a successful
+         ODE run passes the final gate. validate_input still uses strict parse.
+    4. Tests:
+       - Update exact binding expectations in test_semantic_binding.py for
+         the new "hypotheses" field (including positivity binders now listed
+         as hypotheses) and add focused tests that an identical
+         hypothesis/goal is rejected and ODE binding works. Update
+         test_pipeline.py only if needed for changed pipeline behavior; do not
+         weaken existing tests.
+       - Add test_derivative_ode.py containing:
+         a) ast_to_lean(ODE) is None check;
+         b) _verify_statement_binding/build_statement_binding reject an
+            identical-hypothesis-and-goal theorem;
+         c) ONE real Lean proof test using
+            LeanAgenticPipeline(use_mathlib=True, trace_path=..., artifact_path=...)
+            on "dA_1/dt = -k * A_1" (use .lake present in repo) that succeeds
+            with consequence goal `deriv A_1 t = ((-k) * (A_1 t))`, a
+            HasDerivAt hODE binder, NO `dA_1/dt` in lean_code, no sorry/axiom
+            leaks, and consistent binding fields hypotheses, binders,
+            positivity_assumptions, lean_elaborated_statement_hash,
+            proof_sha256, axiom_report, input_ast_hash.
+constraints:
+  - "Only modify agentic_pipeline.py, test_semantic_binding.py, test_semantic_closure.py, test_parser_mutation.py, test_pipeline.py, and add test_derivative_ode.py; do not commit; no sorry/sorryAx/admit or axioms outside ALLOWED_AXIOMS."
+  - "Do not run full pytest or broad Lean suites; focused commands only; do not read/write ../.tether-operator or /Users/tom/Documents/apps/.tether-operator; do not access ../tether."
+git_state_guard: true
+sandbox_mode: enforce
+require_change: true
+allowed_paths:
+  - agentic_pipeline.py
+  - test_semantic_binding.py
+  - test_semantic_closure.py
+  - test_parser_mutation.py
+  - test_pipeline.py
+  - test_derivative_ode.py
+  - .ruff_cache/**
+  - .pytest_cache/**
+  - .mypy_cache/**
+  - "**/__pycache__/**"
+  - output.lean
+  - traces.json
+forbidden_paths:
+  - .git/**
+  - .tether/**
+  - ../.tether-operator/**
+  - /Users/tom/Documents/apps/.tether-operator/**
+  - ../tether/**
+verification:
+  clean_room: true
+  clean_room_copy:
+    - .lake
+  commands:
+    - "python3 -m pytest test_derivative_ode.py test_semantic_closure.py test_semantic_binding.py test_parser_mutation.py -q -p no:cacheprovider"
+    - "python3 -m pytest test_pipeline.py -q -p no:cacheprovider -k 'the_lean_rendering or tactic_candidates_ode or involves_derivative or is_ode or parse_ode or suggest_type_real_for_ode or generate_lean_code'"
+  probes:
+    - command: "python3 -m pytest test_derivative_ode.py -q -p no:cacheprovider"
+      contains: "passed"
+  timeout_seconds: 600
+  auto_probes:
+    enabled: false
+review:
+  enabled: true
+  required: true
+  adapter: command
+  retry_on_rejection: false
+recovery:
+  max_attempts: 2
+budget:
+  max_wall_seconds: 1800
+  max_sends: 6
+adapter: opencode
+required_model: opencode-go/deepseek-v4.1-flash
+adapters:
+  opencode:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: "1500"
+    timeout_seconds: 1600
+  command:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: "1500"
+    timeout_seconds: 1600
