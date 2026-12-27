@@ -288,8 +288,60 @@ def test_select_tactic_field_simp_for_derivative_goal() -> None:
 def test_involves_derivative_parser() -> None:
     from parser import involves_derivative
     assert involves_derivative('dA_liver/dt = Q * (C_p - C_liver / Kp)') is True
+    assert involves_derivative('dA_gut/dt + dA_central/dt = 0') is True
+    assert involves_derivative('dx/dt') is True
     assert involves_derivative('Q * (C_p - C_tissue / Kp)') is False
     assert involves_derivative('ka * A_gut = ka * A_gut') is False
+    assert involves_derivative('x / y') is False
+    assert involves_derivative('a / b') is False
+
+
+def test_ast_only_inference_ignores_text_classifiers(monkeypatch: Any) -> None:
+    """Type and tactic inference must read the AST, never text classifiers."""
+    import parser as parser_module
+    from agentic_pipeline import LeanAgenticPipeline
+
+    def _forbidden(*args: Any, **kwargs: Any) -> bool:
+        raise AssertionError("text classifier must not be consulted")
+
+    monkeypatch.setattr(parser_module, "is_ode", _forbidden)
+    monkeypatch.setattr(parser_module, "involves_derivative", _forbidden)
+
+    pipeline = LeanAgenticPipeline(use_mathlib=False, lean_path="lean")
+    assert pipeline._suggest_type(
+        'dA_liver/dt = Q * (C_p - C_liver / Kp)'
+    ) == 'Real'
+    assert pipeline._suggest_type('dA_gut/dt + dA_central/dt = 0') == 'Real'
+    for expression in (
+        'dA_liver/dt = Q * (C_p - C_liver / Kp)',
+        'dA_gut/dt + dA_central/dt = 0',
+    ):
+        candidates = pipeline.get_tactic_candidates(expression)
+        assert candidates[0] == 'intros; dsimp; field_simp; ring'
+    assert pipeline.select_tactic({
+        "error": "type mismatch",
+        "goal": "⊢ dA_liver/dt = Q * (C_p - C_liver / Kp)",
+        "term": "dA_liver",
+        "expected_type": "Real",
+    }) == 'field_simp'
+
+
+def test_parse_statement_rejects_non_strict_inputs() -> None:
+    """The statement parse is strict-only: malformed, unknown-macro and bare
+    inputs return None instead of falling back to a non-strict parse."""
+    from agentic_pipeline import LeanAgenticPipeline
+    pipeline = LeanAgenticPipeline(use_mathlib=False, lean_path="lean")
+    for expression in (
+        '(a+) = 1',
+        'dA/dt = (1 + )',
+        'a \\pm b = c',
+        'x / y',
+    ):
+        assert pipeline._parse_statement(expression) is None, expression
+    assert pipeline._parse_statement('4 / 2 = 2') is not None
+    assert pipeline._parse_statement(
+        'dA_liver/dt = Q * (C_p - C_liver / Kp)'
+    ) is not None
 
 
 
@@ -779,6 +831,9 @@ def test_is_ode_classification() -> None:
     assert is_ode('dA_gut/dt = -ka * A_gut') is True
     assert is_ode('x + 1 = 2') is False
     assert is_ode('dA_central/dt = ka * A_gut') is True
+    assert is_ode('dA_gut/dt + dA_central/dt = 0') is False
+    assert is_ode('dA/dt = (1 + )') is False
+    assert is_ode('dhODE/dt = 1') is False
 
 
 def test_parse_returns_ode_type() -> None:
@@ -3895,12 +3950,16 @@ def test_statement_shape_defaults_are_the_fail_safe_assumptions() -> None:
     assert shape.is_boundary_flow is False
 
 
-def test_candidates_for_a_bare_expression_use_the_expression_parse() -> None:
-    """A statement with no relation operator is still classified: it is
-    parsed as an EXPRESSION, not as an empty statement."""
+def test_candidates_for_a_bare_expression_fall_back_to_strict_policy() -> None:
+    """A bare expression is not a statement: the strict parse returns None and
+    the policy falls back to its weakest assumptions instead of guessing a
+    field shape from a non-strict expression parse."""
+    from agentic_pipeline import LeanAgenticPipeline
+    p = LeanAgenticPipeline(use_mathlib=False, lean_path="lean")
+    assert p._parse_statement("x / y") is None
     candidates = _cands("x / y")
-    assert "field_simp" in candidates
-    assert candidates.index("field_simp") < candidates.index("simp")
+    assert candidates[0] != "field_simp"
+    assert candidates.index("simp") < candidates.index("field_simp")
 
 
 def test_a_failed_axioms_check_is_recorded_as_a_sorry_leak(monkeypatch) -> None:

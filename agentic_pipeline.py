@@ -16,21 +16,15 @@ from fractions import Fraction
 from pathlib import Path
 from typing import List, Optional, Sequence, Tuple, Dict, Any
 from parser import (
-    parse_equation,
     parse_statement_strict,
     ast_to_lean,
     ode_to_lean_consequence,
-    parse_expression,
-    tokenize,
-    normalize_implicit_multiplication,
     contains_op,
     is_inequality,
     has_numeric_ops,
     has_polynomial_structure,
     has_rational_structure,
     find_division_variables,
-    is_ode,
-    involves_derivative,
     canonical_form,
     extract_free_variables,
     has_numeric_literal,
@@ -1645,6 +1639,17 @@ def _shape_from_node(node: Optional[ASTNode]) -> StatementShape:
     shape = StatementShape(node=node)
     if node is None:
         return shape
+    if isinstance(node, ODE):
+        # An ODE node carries its right-hand side separately from the
+        # differentiated state; its arithmetic shape is read off the RHS.
+        shape.free_vars = extract_free_variables(node.rhs)
+        shape.is_derivative = True
+        shape.has_division = contains_op(node.rhs, '/')
+        shape.has_field_division = has_rational_structure(node.rhs)
+        shape.has_power = has_polynomial_structure(node.rhs)
+        shape.has_numeral = has_numeric_literal(node.rhs)
+        shape.has_numeric_ops = has_numeric_ops(node.rhs)
+        return shape
     shape.free_vars = extract_free_variables(node)
     shape.is_derivative = is_derivative(node)
     shape.has_division = contains_op(node, '/')
@@ -1957,14 +1962,11 @@ class LeanAgenticPipeline:
         return True, ""
     
     def _parse_statement(self, expression: str) -> Optional[ASTNode]:
-        """The AST of a statement, or None when it cannot be parsed."""
-        eq, _ = parse_equation(expression)
-        if eq is not None:
-            return eq
-        tokens = tokenize(expression)
-        tokens = normalize_implicit_multiplication(tokens)
-        node, _ = parse_expression(tokens)
-        return node
+        """The AST of a strict statement, or None when it cannot be parsed."""
+        node, _free_vars, parse_error = parse_statement_strict(expression)
+        if parse_error is None and node is not None:
+            return node
+        return None
 
     def _type_requirements(self, expression: str) -> set[str]:
         """The type requirements the statement's AST imposes.
@@ -1973,12 +1975,12 @@ class LeanAgenticPipeline:
         statement that cannot be parsed imposes none, which keeps the
         selection fail-safe: it falls back to Nat, the weakest type.
         """
-        # ODE / rate-of-change notation lives on ℝ.
-        if is_ode(expression) or involves_derivative(expression):
-            return {'ODE'}
         node = self._parse_statement(expression)
         if node is None:
             return set()
+        # ODE / rate-of-change statements live on ℝ.
+        if isinstance(node, ODE) or is_derivative(node):
+            return {'ODE'}
         requirements: set[str] = set()
         self._collect_type_requirements(node, requirements)
         return requirements
@@ -2636,8 +2638,9 @@ class LeanAgenticPipeline:
             proposition = proposition.strip()
             if not proposition:
                 continue
-            node, _ = parse_equation(proposition)
-            if node is not None and canonical_form(node) == goal_form:
+            node, _free_vars, parse_error = parse_statement_strict(proposition)
+            if (parse_error is None and node is not None
+                    and canonical_form(node) == goal_form):
                 return True
         return False
 

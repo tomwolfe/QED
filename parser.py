@@ -1017,22 +1017,31 @@ def parse_statement_strict(
 
 
 def is_ode(expression: str) -> bool:
-    """Return True if ``expression`` is an ODE of the form d<var>/dt = <rhs>."""
-    return _ODE_RE.match((expression or '').strip()) is not None
+    """Return True if ``expression`` parses to a valid ODE node.
+
+    Classification is AST-based: malformed ODEs and ODEs whose Lean
+    consequence would collide with a binder are rejected by the strict
+    parser, so they fail False here too.
+    """
+    node, _free_vars, error = parse_statement_strict(expression)
+    return error is None and isinstance(node, ODE)
 
 def involves_derivative(expression: str) -> bool:
-    """Return True if ``expression`` mentions a time-derivative / rate-of-change
-    term such as ``dX/dt`` anywhere in the string.
+    """Return True if ``expression`` parses to a tree containing a derivative.
 
-    This is used by the agentic pipeline to recognize formal-ODE inputs (not
-    just the canonical ``d<var>/dt = <rhs>`` head form) so it can prioritize
-    Mathlib tactics that handle derivatives, division and algebraic structure
-    in the right-hand side (``dsimp``, ``field_simp``, ``ring``).
+    A valid statement is read with the strict statement parser.  Legacy bare
+    inputs such as ``dx/dt`` are read as a complete expression AST instead.
+    Either way, the answer comes from :func:`is_derivative` on the AST --
+    never from a text regex.
     """
-    if is_ode(expression):
-        return True
-    normalized = (expression or '').strip()
-    return re.search('\\bd[A-Za-z_]\\w*/d[A-Za-z_]\\w*', normalized) is not None
+    node, _free_vars, error = parse_statement_strict(expression)
+    if error is not None or node is None:
+        if not isinstance(expression, str):
+            return False
+        node, expr_error = _strict_parse_expression_text(expression)
+        if expr_error is not None:
+            return False
+    return is_derivative(node)
 
 def extract_free_variables(node: Optional[ASTNode]) -> List[str]:
     """Extract free variable names from an AST node."""
@@ -1201,6 +1210,8 @@ def is_derivative(node: Optional[ASTNode]) -> bool:
     """
     if node is None:
         return False
+    if isinstance(node, ODE):
+        return True
     if isinstance(node, BinOp):
         if node.op == '/' and _is_derivative_division(node):
             return True
