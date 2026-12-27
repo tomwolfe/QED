@@ -21,6 +21,7 @@ from agentic_pipeline import (
     _validate_clean_axiom_report,
     _verify_statement_binding,
     build_statement_binding,
+    compare_oracle_statement,
 )
 from parser import (
     QualifiedApp,
@@ -969,6 +970,161 @@ def test_ode_statement_binding_is_consequence_based(tmp_path: Path) -> None:
     ok, reason = _verify_statement_binding(node, "Real", raw_derivative_code)
     assert ok is False
     assert "derivative" in reason
+
+
+def test_compare_oracle_statement_accepts_pretty_printer_normalizations():
+    ode_expr = "dA_1/dt = -k * A_1"
+    ode_node, _ = _parse(ode_expr)
+    ode_lean = (
+        "theorem qed_goal (A_1 : ℝ → ℝ) (k : ℝ) (t : ℝ) "
+        "(hODE : HasDerivAt A_1 ((-k) * (A_1 t)) t) : "
+        "deriv A_1 t = ((-k) * (A_1 t)) := by\n  exact hODE.deriv\n"
+    )
+    ode_oracle = (
+        "∀ (A_1 : ℝ → ℝ) (k t : ℝ), "
+        "HasDerivAt A_1 (-k * A_1 t) t → deriv A_1 t = -k * A_1 t"
+    )
+    ok, reason = compare_oracle_statement(
+        ode_oracle, ode_lean, ode_node, "Real")
+    assert (ok, reason) == (True, "")
+
+    node, _ = _parse("x / y > 0")
+    lean_real = (
+        "theorem qed_goal (x y : ℝ) (hy : 0 < y) : "
+        "(x : ℝ) / y > (0 : ℝ) := by\n  positivity\n"
+    )
+    ok, reason = compare_oracle_statement(
+        "∀ (x : ℝ) (y : ℝ), 0 < y → (x : ℝ) / y > (0 : ℝ)",
+        lean_real, node, "Real",
+    )
+    assert (ok, reason) == (True, "")
+    ok, reason = compare_oracle_statement(
+        "∀ (x y : ℝ), (0 < y) → (((x) / y) > 0)",
+        lean_real, node, "Real",
+    )
+    assert (ok, reason) == (True, "")
+
+    nat_node, _ = _parse("x = x")
+    nat_lean = "theorem qed_goal (x : Nat) : x = x := by\n  rfl\n"
+    ok, reason = compare_oracle_statement(
+        "∀ (x : ℕ), (x : Nat) = x", nat_lean, nat_node, "Nat")
+    assert (ok, reason) == (True, "")
+
+
+def test_compare_oracle_statement_rejects_semantic_shifts():
+    node, _ = _parse("x / y > 0")
+    lean = (
+        "theorem qed_goal (x y : ℝ) (hy : 0 < y) : "
+        "(x : ℝ) / y > (0 : ℝ) := by\n  positivity\n"
+    )
+    ok, reason = compare_oracle_statement(
+        "∀ (x y : ℝ), 0 < y → x / y > 0", lean, node, "Real")
+    assert (ok, reason) == (True, "")
+
+    bad_oracles = [
+        "∀ (x z : ℝ), 0 < y → x / y > 0",              # binder rename
+        "∀ (x y : Int), 0 < y → x / y > 0",            # binder type shift
+        "∀ (y x : ℝ), 0 < y → x / y > 0",              # binder reorder
+        "∀ (x y : ℝ), x / y > 0",                      # missing hypothesis
+        "∀ (x y : ℝ), 0 < y → x / y > 0 → x / y > 0",  # extra hypothesis
+        "∀ (x y : ℝ) (hz : 0 < y), x / y > 0",         # hypothesis rename
+        "∀ (x y : ℝ), 0 < y → x / y ≥ 0",              # goal operator shift
+        "∀ (x y : ℝ), 0 < y → x / y > 1",              # goal term shift
+        "∀ (x y : ℝ), 0 < y → (x : ℤ) / y > 0",        # ascription shift
+    ]
+    for oracle in bad_oracles:
+        ok, reason = compare_oracle_statement(oracle, lean, node, "Real")
+        assert ok is False, oracle
+        assert "semantic" in reason
+
+    two_hyp_lean = (
+        "theorem qed_goal (x y : ℝ) (hx : 0 < x) (hy : 0 < y) : "
+        "(x : ℝ) / y > (0 : ℝ) := by\n  positivity\n"
+    )
+    ok, reason = compare_oracle_statement(
+        "∀ (x y : ℝ), 0 < x → 0 < y → x / y > 0",
+        two_hyp_lean, node, "Real",
+    )
+    assert (ok, reason) == (True, "")
+    ok, reason = compare_oracle_statement(
+        "∀ (x y : ℝ), 0 < y → 0 < x → x / y > 0",
+        two_hyp_lean, node, "Real",
+    )
+    assert ok is False
+    assert "semantic" in reason
+
+
+def test_compare_oracle_statement_unary_minus_precedence():
+    node, _ = _parse("x = y")
+    pow_lean = "theorem qed_goal (x y : ℝ) : -x ^ 2 = y := by\n  rfl\n"
+    ok, reason = compare_oracle_statement(
+        "∀ (x y : ℝ), -(x ^ 2) = y", pow_lean, node, "Real")
+    assert (ok, reason) == (True, "")
+    ok, reason = compare_oracle_statement(
+        "∀ (x y : ℝ), (-x) ^ 2 = y", pow_lean, node, "Real")
+    assert ok is False
+    assert "semantic" in reason
+
+    neg_pow_lean = (
+        "theorem qed_goal (x y : ℝ) : (-x) ^ 2 = y := by\n  rfl\n"
+    )
+    ok, reason = compare_oracle_statement(
+        "∀ (x y : ℝ), (-x) ^ 2 = y", neg_pow_lean, node, "Real")
+    assert (ok, reason) == (True, "")
+    ok, reason = compare_oracle_statement(
+        "∀ (x y : ℝ), -(x ^ 2) = y", neg_pow_lean, node, "Real")
+    assert ok is False
+    assert "semantic" in reason
+
+    mul_lean = "theorem qed_goal (x y z : ℝ) : -x * y = z := by\n  rfl\n"
+    ok, reason = compare_oracle_statement(
+        "∀ (x y z : ℝ), (-x) * y = z", mul_lean, node, "Real")
+    assert (ok, reason) == (True, "")
+    ok, reason = compare_oracle_statement(
+        "∀ (x y z : ℝ), -(x * y) = z", mul_lean, node, "Real")
+    assert ok is False
+    assert "semantic" in reason
+
+
+def test_compare_oracle_statement_preserves_arrow_nesting():
+    node, _ = _parse("x = y")
+    lean = (
+        "theorem qed_goal (f : (ℝ → ℝ) → ℝ) (x : ℝ) : f x = x := by\n"
+        "  rfl\n"
+    )
+    ok, reason = compare_oracle_statement(
+        "∀ (f : ((ℝ → ℝ) → ℝ)) (x : ℝ), f x = x", lean, node, "Real")
+    assert (ok, reason) == (True, "")
+    ok, reason = compare_oracle_statement(
+        "∀ (f : ℝ → ℝ → ℝ) (x : ℝ), f x = x", lean, node, "Real")
+    assert ok is False
+    assert "semantic" in reason
+
+
+def test_final_run_gate_rejects_semantically_shifted_oracle_statement(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    pipeline = _pipeline(tmp_path)
+    lean_code = "theorem qed_goal : 0 = 0 := by\n  rfl\n"
+    shifted = "1 = 1"
+    result = _bound_success_result(
+        "0 = 0", lean_code, lean_elaborated_statement=shifted)
+    oracle_calls = _patch_oracle(monkeypatch, pipeline, statement=shifted)
+    monkeypatch.setattr(
+        pipeline, "execute_tactic_loop",
+        lambda *args, **kwargs: dict(result),
+    )
+
+    final = pipeline.run("0 = 0")
+
+    assert len(oracle_calls) == 1
+    assert final["success"] is False
+    assert "semantic" in final["error"]
+    assert "oracle statement mismatch" in final["error"]
+    assert final["lean_code"] == ""
+    for field in _BINDING_FIELDS:
+        assert field not in final
+    assert not (tmp_path / "output.lean").exists()
 
 
 def test_closed_false_truncating_statements_are_type_ascribed(

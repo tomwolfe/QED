@@ -537,6 +537,672 @@ def _verify_statement_binding(
     )
 
 
+_TYPE_ALIASES = {
+    "ℝ": "ℝ",
+    "Real": "ℝ",
+    "ℕ": "ℕ",
+    "Nat": "ℕ",
+    "ℤ": "ℤ",
+    "Int": "ℤ",
+    "ℚ": "ℚ",
+    "Rat": "ℚ",
+    "Bool": "Bool",
+}
+_BINDER_NAME_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_']*")
+_EXPR_OP_TOKENS = frozenset({
+    "(", ")", "+", "-", "*", "/", "^", "=", "<", ">", "≤", "≥", "≠",
+    "<=", ">=", "!=", "==", ":", ",", "→", "->", "←", "↔", "∧", "∨",
+})
+_COMPARISON_TOKEN_MAP = {
+    "=": "=", "<": "<", ">": ">", "≤": "≤", "≥": "≥", "≠": "≠",
+    "<=": "≤", ">=": "≥", "!=": "≠",
+}
+
+
+def _canonicalize_type_text(text: Any) -> Optional[str]:
+    """Parse a restricted Lean type with right-associative ``→``.
+
+    Arrow nesting is preserved canonically: ``(ℝ → ℝ) → ℝ`` and
+    ``ℝ → ℝ → ℝ`` (which is ``ℝ → (ℝ → ℝ)``) are distinct.  Type aliases
+    (``Real``/``ℝ`` etc.) normalize to their unicode form.  Returns None on
+    anything outside the restricted type language.
+    """
+    if not isinstance(text, str):
+        return None
+    tokens: List[str] = []
+    i = 0
+    n = len(text)
+    while i < n:
+        ch = text[i]
+        if ch.isspace():
+            i += 1
+            continue
+        if ch in "()":
+            tokens.append(ch)
+            i += 1
+            continue
+        if ch == "→":
+            tokens.append("→")
+            i += 1
+            continue
+        if ch == "-" and i + 1 < n and text[i + 1] == ">":
+            tokens.append("→")
+            i += 2
+            continue
+        start = i
+        while i < n:
+            cur = text[i]
+            if cur.isspace() or cur in "()→":
+                break
+            if cur == "-" and i + 1 < n and text[i + 1] == ">":
+                break
+            i += 1
+        if i == start:
+            return None
+        tokens.append(text[start:i])
+    if not tokens:
+        return None
+
+    def parse_atom(idx: int):
+        if idx >= len(tokens):
+            return None
+        tok = tokens[idx]
+        if tok == "(":
+            res = parse_type(idx + 1)
+            if res is None:
+                return None
+            inner, nxt = res
+            if nxt >= len(tokens) or tokens[nxt] != ")":
+                return None
+            return inner, nxt + 1
+        if tok in (")", "→"):
+            return None
+        canon = _TYPE_ALIASES.get(tok)
+        if canon is None:
+            if _DOTTED_IDENTIFIER_RE.fullmatch(tok):
+                root, rest = tok.split(".", 1)
+                root_canon = _TYPE_ALIASES.get(root)
+                if root_canon is not None:
+                    return ("atom", root_canon + "." + rest), idx + 1
+            return None
+        return ("atom", canon), idx + 1
+
+    def parse_type(idx: int):
+        res = parse_atom(idx)
+        if res is None:
+            return None
+        left, idx = res
+        if idx < len(tokens) and tokens[idx] == "→":
+            right_res = parse_type(idx + 1)
+            if right_res is None:
+                return None
+            right, idx = right_res
+            return ("arrow", left, right), idx
+        return left, idx
+
+    parsed = parse_type(0)
+    if parsed is None:
+        return None
+    node, end = parsed
+    if end != len(tokens):
+        return None
+
+    def render(node) -> str:
+        if node[0] == "atom":
+            return node[1]
+        left, right = node[1], node[2]
+        left_text = render(left)
+        if left[0] == "arrow":
+            left_text = "(" + left_text + ")"
+        return left_text + " → " + render(right)
+
+    return render(node)
+
+
+def _tokenize_lean_expression(text: str) -> Optional[List[str]]:
+    """Tokenize the restricted Lean expression language used by statements."""
+    tokens: List[str] = []
+    i = 0
+    n = len(text)
+
+    def is_ident_start(ch: str) -> bool:
+        return ch.isalpha() or ch == "_" or ch in "ℝℕℤℚℂ"
+
+    def is_ident_continue(ch: str) -> bool:
+        return ch.isalnum() or ch in "_.'ℝℕℤℚℂ"
+
+    while i < n:
+        ch = text[i]
+        if ch.isspace():
+            i += 1
+            continue
+        if ch in "(),":
+            tokens.append(ch)
+            i += 1
+            continue
+        if ch == ":":
+            tokens.append(ch)
+            i += 1
+            continue
+        two = text[i:i + 2]
+        if two in ("<=", ">=", "!=", "==", "->"):
+            tokens.append(two)
+            i += 2
+            continue
+        if ch in "+-*/^=<>":
+            tokens.append(ch)
+            i += 1
+            continue
+        if ch in "≤≥≠∧∨→←↔":
+            tokens.append(ch)
+            i += 1
+            continue
+        if ch.isdigit():
+            start = i
+            i += 1
+            while i < n and text[i].isdigit():
+                i += 1
+            if i < n and text[i] == "." and i + 1 < n and text[i + 1].isdigit():
+                i += 1
+                while i < n and text[i].isdigit():
+                    i += 1
+            tokens.append(text[start:i])
+            continue
+        if is_ident_start(ch):
+            start = i
+            i += 1
+            while i < n and is_ident_continue(text[i]):
+                i += 1
+            tokens.append(text[start:i])
+            continue
+        return None
+    return tokens
+
+
+def _normalize_lean_expression(text: Any, inferred_type: str) -> Optional[str]:
+    """Canonically normalize a restricted Lean expression or return None.
+
+    Precedence follows Lean's parsing of generated statements: function
+    application > ``^`` > unary minus > ``*``/``/`` > ``+``/``-`` >
+    comparisons.  Redundant parentheses, whitespace, and type ascriptions
+    whose type equals *inferred_type* (modulo Real/ℝ etc. aliases) are
+    accepted; every other ascription/coercion is rejected fail-closed.
+    """
+    if not isinstance(text, str) or not text.strip():
+        return None
+    inferred_canon = _canonicalize_type_text(inferred_type)
+    if inferred_canon is None:
+        return None
+    tokens = _tokenize_lean_expression(text)
+    if tokens is None or not tokens:
+        return None
+
+    def parse_atom(toks: List[str], i: int):
+        if i >= len(toks):
+            return None
+        tok = toks[i]
+        if tok == "(":
+            depth = 0
+            j = i
+            while j < len(toks):
+                if toks[j] == "(":
+                    depth += 1
+                elif toks[j] == ")":
+                    depth -= 1
+                    if depth == 0:
+                        break
+                j += 1
+            if j >= len(toks) or depth != 0:
+                return None
+            inner = toks[i + 1:j]
+            if not inner:
+                return None
+            colon_idx = None
+            d = 0
+            for k, t in enumerate(inner):
+                if t == "(":
+                    d += 1
+                elif t == ")":
+                    d -= 1
+                    if d < 0:
+                        return None
+                elif t == ":" and d == 0:
+                    if colon_idx is not None:
+                        return None
+                    colon_idx = k
+            if d != 0:
+                return None
+            if colon_idx is not None:
+                expr_toks = inner[:colon_idx]
+                type_toks = inner[colon_idx + 1:]
+                if not expr_toks or not type_toks:
+                    return None
+                val = parse_full(expr_toks)
+                if val is None:
+                    return None
+                ascribed = _canonicalize_type_text(" ".join(type_toks))
+                if ascribed is None or ascribed != inferred_canon:
+                    return None
+                return val, j + 1
+            val = parse_full(inner)
+            if val is None:
+                return None
+            return val, j + 1
+        if tok in _EXPR_OP_TOKENS:
+            return None
+        return ("atom", tok), i + 1
+
+    def parse_application(toks: List[str], i: int):
+        res = parse_atom(toks, i)
+        if res is None:
+            return None
+        node, i = res
+        while i < len(toks):
+            tok = toks[i]
+            if tok == "(" or tok not in _EXPR_OP_TOKENS:
+                nxt = parse_atom(toks, i)
+                if nxt is None:
+                    return None
+                arg, i = nxt
+                node = ("app", node, arg)
+            else:
+                break
+        return node, i
+
+    def parse_power(toks: List[str], i: int):
+        res = parse_application(toks, i)
+        if res is None:
+            return None
+        base, i = res
+        if i < len(toks) and toks[i] == "^":
+            exp_res = parse_unary(toks, i + 1)
+            if exp_res is None:
+                return None
+            exp, i = exp_res
+            base = ("bin", "^", base, exp)
+        return base, i
+
+    def parse_unary(toks: List[str], i: int):
+        if i < len(toks) and toks[i] == "-":
+            res = parse_unary(toks, i + 1)
+            if res is None:
+                return None
+            inner, i = res
+            return ("neg", inner), i
+        return parse_power(toks, i)
+
+    def parse_multiplicative(toks: List[str], i: int):
+        res = parse_unary(toks, i)
+        if res is None:
+            return None
+        left, i = res
+        while i < len(toks) and toks[i] in ("*", "/"):
+            op = toks[i]
+            nxt = parse_unary(toks, i + 1)
+            if nxt is None:
+                return None
+            right, i = nxt
+            left = ("bin", op, left, right)
+        return left, i
+
+    def parse_additive(toks: List[str], i: int):
+        res = parse_multiplicative(toks, i)
+        if res is None:
+            return None
+        left, i = res
+        while i < len(toks) and toks[i] in ("+", "-"):
+            op = toks[i]
+            nxt = parse_multiplicative(toks, i + 1)
+            if nxt is None:
+                return None
+            right, i = nxt
+            left = ("bin", op, left, right)
+        return left, i
+
+    def parse_comparison(toks: List[str], i: int):
+        res = parse_additive(toks, i)
+        if res is None:
+            return None
+        left, i = res
+        while i < len(toks) and toks[i] in _COMPARISON_TOKEN_MAP:
+            op = _COMPARISON_TOKEN_MAP[toks[i]]
+            nxt = parse_additive(toks, i + 1)
+            if nxt is None:
+                return None
+            right, i = nxt
+            left = ("bin", op, left, right)
+        return left, i
+
+    def parse_full(toks: List[str]):
+        res = parse_comparison(toks, 0)
+        if res is None:
+            return None
+        node, idx = res
+        if idx != len(toks):
+            return None
+        return node
+
+    node = parse_full(tokens)
+    if node is None:
+        return None
+
+    def render(node) -> str:
+        kind = node[0]
+        if kind == "atom":
+            return node[1]
+        if kind == "neg":
+            return "(neg " + render(node[1]) + ")"
+        if kind == "app":
+            return "(app " + render(node[1]) + " " + render(node[2]) + ")"
+        return (
+            "(" + node[1] + " " + render(node[2]) + " "
+            + render(node[3]) + ")"
+        )
+
+    return render(node)
+
+
+def _strict_scan_binder_groups(text: str) -> Optional[List[str]]:
+    """Extract top-level ``(...)`` groups, rejecting any other content."""
+    if not isinstance(text, str):
+        return None
+    groups: List[str] = []
+    i = 0
+    n = len(text)
+    while i < n:
+        if text[i].isspace():
+            i += 1
+            continue
+        if text[i] != "(":
+            return None
+        depth = 0
+        start = i
+        while i < n:
+            if text[i] == "(":
+                depth += 1
+            elif text[i] == ")":
+                depth -= 1
+                if depth == 0:
+                    i += 1
+                    break
+            i += 1
+        if depth != 0:
+            return None
+        groups.append(text[start:i])
+    return groups
+
+
+def _binder_group_parts(group: str) -> Optional[Tuple[List[str], str]]:
+    split = _split_binder_group(group)
+    if split is None:
+        return None
+    names_text, proposition = split
+    names = names_text.split()
+    if not names:
+        return None
+    if any(not _BINDER_NAME_RE.fullmatch(name) for name in names):
+        return None
+    return names, proposition
+
+
+def _expected_statement_parts(
+    header_binders: str, inferred_type: str
+) -> Tuple[Optional[List[Tuple[str, str]]],
+           Optional[List[Tuple[str, str]]], str]:
+    groups = _strict_scan_binder_groups(header_binders)
+    if groups is None:
+        return None, None, "malformed emitted binder groups"
+    binders: List[Tuple[str, str]] = []
+    hyps: List[Tuple[str, str]] = []
+    for group in groups:
+        parts = _binder_group_parts(group)
+        if parts is None:
+            return None, None, "malformed emitted binder group"
+        names, proposition = parts
+        type_canon = _canonicalize_type_text(proposition)
+        if type_canon is not None:
+            for name in names:
+                binders.append((name, type_canon))
+        else:
+            prop_canon = _normalize_lean_expression(proposition, inferred_type)
+            if prop_canon is None:
+                return None, None, (
+                    "cannot normalize emitted binder proposition "
+                    f"{proposition!r}"
+                )
+            for name in names:
+                hyps.append((name, prop_canon))
+    return binders, hyps, ""
+
+
+def _split_top_level_arrows(text: str) -> Optional[List[str]]:
+    segments: List[str] = []
+    depth = 0
+    start = 0
+    i = 0
+    n = len(text)
+    while i < n:
+        ch = text[i]
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth -= 1
+            if depth < 0:
+                return None
+        elif depth == 0 and ch == "→":
+            seg = text[start:i].strip()
+            if not seg:
+                return None
+            segments.append(seg)
+            start = i + 1
+        elif depth == 0 and text[i:i + 2] == "->":
+            seg = text[start:i].strip()
+            if not seg:
+                return None
+            segments.append(seg)
+            start = i + 2
+            i += 1
+        i += 1
+    if depth != 0:
+        return None
+    last = text[start:].strip()
+    if not last:
+        return None
+    segments.append(last)
+    return segments
+
+
+def _parse_oracle_statement_type(
+    text: str,
+) -> Optional[Tuple[List[Tuple[List[str], str]], List[str]]]:
+    """Parse optional ``∀ binders,`` prefixes and top-level ``→`` segments."""
+    if not isinstance(text, str) or not text.strip():
+        return None
+    s = text.strip()
+    entries: List[Tuple[List[str], str]] = []
+    while s:
+        if s.startswith("∀"):
+            after = s[1:]
+        elif re.match(r"^forall\b", s):
+            after = s[6:]
+        else:
+            break
+        pos = 0
+        n = len(after)
+        groups: List[str] = []
+        while True:
+            while pos < n and after[pos].isspace():
+                pos += 1
+            if pos >= n:
+                return None
+            if after[pos] == ",":
+                if not groups:
+                    return None
+                pos += 1
+                break
+            if after[pos] != "(":
+                return None
+            depth = 0
+            start = pos
+            while pos < n:
+                ch = after[pos]
+                if ch == "(":
+                    depth += 1
+                elif ch == ")":
+                    depth -= 1
+                    if depth == 0:
+                        pos += 1
+                        break
+                pos += 1
+            if depth != 0:
+                return None
+            groups.append(after[start:pos])
+        if not groups:
+            return None
+        for group in groups:
+            parts = _binder_group_parts(group)
+            if parts is None:
+                return None
+            entries.append(parts)
+        s = after[pos:].lstrip()
+        if not s:
+            return None
+    segments = _split_top_level_arrows(s)
+    if segments is None:
+        return None
+    return entries, segments
+
+
+def compare_oracle_statement(
+    oracle_statement: Any,
+    lean_code: Any,
+    node: Optional[ASTNode],
+    inferred_type: Any,
+) -> Tuple[bool, str]:
+    """Fail-closed semantic comparison of the elaborated oracle statement.
+
+    Compares expected binders/hypotheses/goal derived from *lean_code* and
+    *node* with the Lean-elaborated *oracle_statement*, accepting only
+    pretty-printer normalization (grouped binders, redundant parentheses,
+    whitespace, and type ascriptions matching *inferred_type*).
+    """
+    if not isinstance(oracle_statement, str) or not oracle_statement.strip():
+        return False, "oracle semantic comparison failed: empty oracle statement"
+    if not isinstance(lean_code, str) or not lean_code.strip():
+        return False, "oracle semantic comparison failed: empty lean_code"
+    if node is None:
+        return False, "oracle semantic comparison failed: missing AST node"
+    if not isinstance(inferred_type, str) or not inferred_type.strip():
+        return False, "oracle semantic comparison failed: missing inferred type"
+    if _canonicalize_type_text(inferred_type) is None:
+        return False, (
+            "oracle semantic comparison failed: unsupported inferred type "
+            f"{inferred_type!r}"
+        )
+    header, header_error = _extract_theorem_header(lean_code)
+    if header_error or header is None:
+        return False, (
+            "oracle semantic comparison failed: "
+            + (header_error or "missing theorem header")
+        )
+    if isinstance(node, ODE):
+        consequence = ode_to_lean_consequence(node)
+        if consequence is None:
+            return False, (
+                "oracle semantic comparison failed: unsupported ODE has no "
+                "canonical consequence"
+            )
+        if (_normalize_statement_whitespace(header["statement"])
+                != _normalize_statement_whitespace(consequence["goal"])):
+            return False, (
+                "oracle semantic comparison failed: ODE theorem statement "
+                "does not match its canonical consequence"
+            )
+        expected_goal_text = consequence["goal"]
+    else:
+        expected_goal_text = header["statement"]
+
+    expected_binders, expected_hyps, parts_error = _expected_statement_parts(
+        header["binders"], inferred_type)
+    if expected_binders is None or expected_hyps is None:
+        return False, "oracle semantic comparison failed: " + parts_error
+    expected_goal = _normalize_lean_expression(
+        expected_goal_text, inferred_type)
+    if expected_goal is None:
+        return False, (
+            "oracle semantic comparison failed: cannot normalize expected "
+            f"goal {expected_goal_text!r}"
+        )
+
+    parsed = _parse_oracle_statement_type(oracle_statement)
+    if parsed is None:
+        return False, (
+            "oracle semantic comparison failed: cannot parse oracle "
+            "statement type"
+        )
+    entries, segments = parsed
+    oracle_binders: List[Tuple[str, str]] = []
+    oracle_hyps: List[Tuple[Optional[str], str]] = []
+    for names, proposition in entries:
+        type_canon = _canonicalize_type_text(proposition)
+        if type_canon is not None:
+            for name in names:
+                oracle_binders.append((name, type_canon))
+        else:
+            prop_canon = _normalize_lean_expression(proposition, inferred_type)
+            if prop_canon is None:
+                return False, (
+                    "oracle semantic comparison failed: cannot normalize "
+                    f"oracle binder proposition {proposition!r}"
+                )
+            for name in names:
+                oracle_hyps.append((name, prop_canon))
+    for antecedent in segments[:-1]:
+        canon = _normalize_lean_expression(antecedent, inferred_type)
+        if canon is None:
+            return False, (
+                "oracle semantic comparison failed: cannot normalize oracle "
+                f"hypothesis {antecedent!r}"
+            )
+        oracle_hyps.append((None, canon))
+    oracle_goal = _normalize_lean_expression(segments[-1], inferred_type)
+    if oracle_goal is None:
+        return False, (
+            "oracle semantic comparison failed: cannot normalize oracle "
+            f"goal {segments[-1]!r}"
+        )
+
+    if oracle_binders != expected_binders:
+        return False, (
+            "oracle semantic comparison failed: binder sequence mismatch "
+            f"(oracle {oracle_binders!r}, expected {expected_binders!r})"
+        )
+    if len(oracle_hyps) != len(expected_hyps):
+        return False, (
+            "oracle semantic comparison failed: hypothesis count mismatch "
+            f"(oracle {len(oracle_hyps)}, expected {len(expected_hyps)})"
+        )
+    for (oracle_name, oracle_prop), (expected_name, expected_prop) in zip(
+        oracle_hyps, expected_hyps,
+    ):
+        if oracle_prop != expected_prop:
+            return False, (
+                "oracle semantic comparison failed: hypothesis mismatch "
+                f"(oracle {oracle_prop!r}, expected {expected_prop!r})"
+            )
+        if oracle_name is not None and oracle_name != expected_name:
+            return False, (
+                "oracle semantic comparison failed: hypothesis binder name "
+                f"mismatch (oracle {oracle_name!r}, expected {expected_name!r})"
+            )
+    if oracle_goal != expected_goal:
+        return False, (
+            "oracle semantic comparison failed: goal mismatch "
+            f"(oracle {oracle_goal!r}, expected {expected_goal!r})"
+        )
+    return True, ""
+
+
 def _output_line_for_match(output: str, start: int, end: int) -> str:
     """Return the complete stripped output line containing a regex match."""
     line_start = output.rfind("\n", 0, start) + 1
@@ -2342,6 +3008,14 @@ class LeanAgenticPipeline:
                         if not oracle_ok or oracle is None:
                             attempt['binding_error'] = oracle_reason
                             continue
+                        semantic_ok, semantic_reason = (
+                            compare_oracle_statement(
+                                oracle['statement'], lean_code, node,
+                                inferred_type)
+                        )
+                        if not semantic_ok:
+                            attempt['binding_error'] = semantic_reason
+                            continue
                         binding = build_statement_binding(
                             expression, node, lean_code, inferred_type,
                             list(free_vars or []), [],
@@ -2490,6 +3164,14 @@ class LeanAgenticPipeline:
                                     )
                                     if not oracle_ok or oracle is None:
                                         attempt['binding_error'] = oracle_reason
+                                        continue
+                                    semantic_ok, semantic_reason = (
+                                        compare_oracle_statement(
+                                            oracle['statement'], lean_code,
+                                            node, inferred_type)
+                                    )
+                                    if not semantic_ok:
+                                        attempt['binding_error'] = semantic_reason
                                         continue
                                     binding = build_statement_binding(
                                         expression, node, lean_code, inferred_type,
@@ -2840,6 +3522,19 @@ class LeanAgenticPipeline:
                                                 "final gate rejected: "
                                                 "Lean-elaborated statement "
                                                 "binding mismatch")
+                                        else:
+                                            semantic_ok, semantic_reason = (
+                                                compare_oracle_statement(
+                                                    oracle_stmt, lean_code,
+                                                    node,
+                                                    result.get('inferred_type'))
+                                            )
+                                            if not semantic_ok:
+                                                _fail_final(
+                                                    "final gate rejected: "
+                                                    "semantic oracle "
+                                                    "statement mismatch: "
+                                                    + semantic_reason)
             finally:
                 if oracle_temp_path is not None:
                     try:
