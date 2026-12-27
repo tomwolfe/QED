@@ -19,12 +19,20 @@ EXPECTED_THEOREMS = [
     "tether_kill_rate_denominator_ge_killed",
     "tether_budget_remaining_zero_when_spent_exceeds",
     "tether_oscillation_count_monotone",
+    "tether_wall_budget_breached_iff",
+    "tether_send_budget_breached_iff",
+    "tether_usage_budget_breached_iff",
+    "tether_oscillation_repeated_iff",
 ]
 EXPECTED_DEFS = [
     "tetherRetryAllowed",
     "tetherKillRateDenominator",
     "tetherBudgetRemaining",
     "tetherOscillationCount",
+    "tetherWallBudgetBreached",
+    "tetherSendBudgetBreached",
+    "tetherUsageBudgetBreached",
+    "tetherOscillationRepeated",
 ]
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 

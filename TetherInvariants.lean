@@ -56,3 +56,32 @@ theorem tether_oscillation_count_monotone
     (previous next : Nat) :
     previous <= tetherOscillationCount previous next :=
   Nat.le_add_right previous next
+
+def tetherWallBudgetBreached (wall max : Nat) : Bool :=
+  decide (max ≤ wall)
+
+theorem tether_wall_budget_breached_iff (wall max : Nat) :
+    tetherWallBudgetBreached wall max = true ↔ max ≤ wall := by
+  simp [tetherWallBudgetBreached]
+
+def tetherSendBudgetBreached (sends max : Nat) («include» : Bool) : Bool :=
+  «include» && decide (max ≤ sends)
+
+theorem tether_send_budget_breached_iff (sends max : Nat) («include» : Bool) :
+    tetherSendBudgetBreached sends max «include» = true ↔
+      «include» = true ∧ max ≤ sends := by
+  cases «include» <;> simp [tetherSendBudgetBreached]
+
+def tetherUsageBudgetBreached (observed ceiling : Nat) : Bool :=
+  decide (ceiling ≤ observed)
+
+theorem tether_usage_budget_breached_iff (observed ceiling : Nat) :
+    tetherUsageBudgetBreached observed ceiling = true ↔ ceiling ≤ observed := by
+  simp [tetherUsageBudgetBreached]
+
+def tetherOscillationRepeated (count : Nat) : Bool :=
+  decide (2 ≤ count)
+
+theorem tether_oscillation_repeated_iff (count : Nat) :
+    tetherOscillationRepeated count = true ↔ 2 ≤ count := by
+  simp [tetherOscillationRepeated]
