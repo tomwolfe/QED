@@ -1,0 +1,65 @@
+mission:
+  name: qed-34a-prune-unused-parser-equivalents
+  goal: |
+    Phase E registry hygiene after QED parser.py Phase B changes and canonical
+    remeasurement (do not commit). Remove exactly the 15 equivalence entries in
+    parser_equivalents.json whose exact (file, site, operator) keys no longer
+    match any surviving mutant in the fresh canonical QED_parser_py.json report
+    (obsolete line-shifted sites). Preserve schema and the 35 remaining entries
+    in their existing order and arguments byte-for-byte, JSON indent=2 plus
+    trailing newline. Do not add or modify any entry, do not touch any other file.
+    Final file must match verified exact SHA-256 f562b74699c3d32456c02913fa6a4b6c5ca5b268251985f5aae384d0c1b12a86.
+constraints:
+  - "Only modify parser_equivalents.json; do not commit; never read or search any sealed seed file."
+  - "Do not read, write, list, or copy from ../.tether-operator or /Users/tom/Documents/apps/.tether-operator; do not access ../tether."
+git_state_guard: true
+sandbox_mode: enforce
+require_change: true
+allowed_paths:
+  - parser_equivalents.json
+  - .ruff_cache/**
+  - .pytest_cache/**
+  - .mypy_cache/**
+  - "**/__pycache__/**"
+forbidden_paths:
+  - .git/**
+  - .tether/**
+  - ../.tether-operator/**
+  - /Users/tom/Documents/apps/.tether-operator/**
+  - ../tether/**
+verification:
+  clean_room: true
+  commands:
+    - "python3 -c \"import json,hashlib; from pathlib import Path; b=Path('parser_equivalents.json').read_bytes(); assert hashlib.sha256(b).hexdigest()=='f562b74699c3d32456c02913fa6a4b6c5ca5b268251985f5aae384d0c1b12a86', hashlib.sha256(b).hexdigest(); d=json.loads(b); assert d['schema']=='equivalent-mutant-registry/v1' and len(d['entries'])==35; keys={(e['file'],e['site'],e['operator']) for e in d['entries']}; assert len(keys)==35; removed={('parser.py','1378:55','string_literal'),('parser.py','771:12','break_return'),('parser.py','774:12','break_return'),('parser.py','776:4','break_return'),('parser.py','816:4','break_return'),('parser.py','787:11','swap_operands'),('parser.py','789:19','swap_operands'),('parser.py','791:16','swap_operands'),('parser.py','796:27','swap_operands'),('parser.py','800:4','break_return'),('parser.py','914:40','string_literal'),('parser.py','927:32','string_literal'),('parser.py','1178:11','negate_compare'),('parser.py','1178:22','string_literal'),('parser.py','1178:82','string_literal')}; assert keys.isdisjoint(removed); assert all(isinstance(e.get('equivalence_argument'),str) and e['equivalence_argument'].strip() for e in d['entries']); print('PARSER EQUIVALENTS PRUNED OK')\""
+    - "python3 -m pytest test_parser_termination.py test_semantic_closure.py -q -p no:cacheprovider"
+  probes:
+    - command: "python3 -m pytest test_parser_termination.py -q -p no:cacheprovider"
+      contains: "passed"
+  timeout_seconds: 300
+  auto_probes:
+    enabled: false
+review:
+  enabled: true
+  required: true
+  adapter: command
+  retry_on_rejection: false
+recovery:
+  max_attempts: 2
+budget:
+  max_wall_seconds: 1200
+  max_sends: 6
+adapter: opencode
+required_model: opencode-go/deepseek-v4.1-flash
+adapters:
+  opencode:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: "600"
+    timeout_seconds: 700
+  command:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: "600"
+    timeout_seconds: 700
