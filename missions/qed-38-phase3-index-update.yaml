@@ -28,7 +28,7 @@ forbidden_paths:
 verification:
   clean_room: true
   commands:
-    - "python3 -c \"from pathlib import Path; t=Path('MISSIONS_INDEX.md').read_text(); assert 'qed-37-phase3b-lean-shipped-binding' in t; assert len(list(Path('missions').glob('*.yaml')))==46; print('QED INDEX OK')\""
+    - "python3 -c \"from pathlib import Path; t=Path('MISSIONS_INDEX.md').read_text(); assert 'qed-37-phase3b-lean-shipped-binding' in t; assert len(list(Path('missions').glob('*.yaml')))==47; print('QED INDEX OK')\""
   timeout_seconds: 300
 review:
   enabled: true
