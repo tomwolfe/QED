@@ -1,0 +1,57 @@
+mission:
+  name: qed-38-phase3-index-update
+  goal: |
+    Update the QED mission index for the Phase 3b mission (deterministic
+    command; do not commit). Run ONLY this exact command once from the QED repo
+    root and stop:
+
+    python3 -c "import base64; exec(base64.b64decode('ZnJvbSBwYXRobGliIGltcG9ydCBQYXRoCnAgPSBQYXRoKCdNSVNTSU9OU19JTkRFWC5tZCcpCnQgPSBwLnJlYWRfdGV4dChlbmNvZGluZz0ndXRmLTgnKQppZiAncWVkLTM3LXBoYXNlM2ItbGVhbi1zaGlwcGVkLWJpbmRpbmcnIG5vdCBpbiB0OgogICAgZmlsZXMgPSBzb3J0ZWQoUGF0aCgnbWlzc2lvbnMnKS5nbG9iKCcqLnlhbWwnKSkKICAgIHQgPSB0LnJlcGxhY2UoJ1JldGFpbmVkIG1pc3Npb24gWUFNTCBmaWxlczogNDUuJywgZidSZXRhaW5lZCBtaXNzaW9uIFlBTUwgZmlsZXM6IHtsZW4oZmlsZXMpfS4nKQogICAgdCA9IHQucnN0cmlwKCdcbicpICsgJ1xufCBgcWVkLTM3LXBoYXNlM2ItbGVhbi1zaGlwcGVkLWJpbmRpbmdgIHwgYG1pc3Npb25zL3FlZC0zNy1waGFzZTNiLWxlYW4tc2hpcHBlZC1iaW5kaW5nLnlhbWxgIHwgY3VycmVudCBwYXNzIG1pc3Npb24gZmlsZSB8XG4nCiAgICBwLndyaXRlX3RleHQodCwgZW5jb2Rpbmc9J3V0Zi04JykKcHJpbnQoJ1FFRCBJTkRFWCBVUERBVEVEJykK').decode())"
+
+constraints:
+  - "Only modify MISSIONS_INDEX.md via the exact command; do not commit."
+  - "Do not read, write, list, or copy from ../.tether-operator or /Users/tom/Documents/apps/.tether-operator; never read/search any sealed seed file; do not modify anything under ../tether/."
+git_state_guard: true
+sandbox_mode: enforce
+require_change: true
+allowed_paths:
+  - MISSIONS_INDEX.md
+  - .ruff_cache/**
+  - .pytest_cache/**
+  - .mypy_cache/**
+  - "**/__pycache__/**"
+forbidden_paths:
+  - .git/**
+  - .tether/**
+  - ../.tether-operator/**
+  - /Users/tom/Documents/apps/.tether-operator/**
+  - ../tether/**
+verification:
+  clean_room: true
+  commands:
+    - "python3 -c \"from pathlib import Path; t=Path('MISSIONS_INDEX.md').read_text(); assert 'qed-37-phase3b-lean-shipped-binding' in t; assert len(list(Path('missions').glob('*.yaml')))==46; print('QED INDEX OK')\""
+  timeout_seconds: 300
+review:
+  enabled: true
+  required: true
+  adapter: command
+  retry_on_rejection: false
+recovery:
+  max_attempts: 1
+budget:
+  max_wall_seconds: 600
+  max_sends: 4
+adapter: opencode
+required_model: opencode-go/deepseek-v4.1-flash
+adapters:
+  opencode:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: "400"
+    timeout_seconds: 500
+  command:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: "400"
+    timeout_seconds: 500
