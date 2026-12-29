@@ -472,7 +472,7 @@ def test_documentation_truth_pins_canonical_ast_and_macro_vocabulary():
     assert r"\lt" in SUPPORTED_MACROS and r"\gt" in SUPPORTED_MACROS
 
 
-def test_core_scope_quarantines_downstream_exports():
+def test_core_scope_removed_downstream_exports():
     import json as _json
     from pathlib import Path as _Path
     scope = _json.loads(_Path("CORE_SCOPE.json").read_text(encoding="utf-8"))
@@ -481,13 +481,15 @@ def test_core_scope_quarantines_downstream_exports():
         assert mod in scope["core_modules"]
     assert "test_semantic_closure.py" in scope["core_tests"]
     assert "test_semantic_binding.py" in scope["core_tests"]
-    quarantined = set(scope["quarantined_downstream_exports"])
+    removed = set(scope["removed_downstream_exports"])
     for name in ("AureliusExport.lean", "VeriTrialExport.lean",
                  "DriftExport.lean", "EmergentiaExport.lean",
                  "Compartmental.lean", "verify_pbpk_lemmas.py",
                  "scripts/check_aurelius_export.py",
                  "scripts/check_fin14_exports.py"):
-        assert name in quarantined
+        assert name in removed
+        assert not _Path(name).exists(), name
+    assert "quarantined_downstream_exports" not in scope
     assert scope["required_model"] == "opencode-go/deepseek-v4.1-flash"
 
 

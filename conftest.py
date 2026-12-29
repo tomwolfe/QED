@@ -12,7 +12,7 @@ and puts them back afterwards, so a test run leaves the file exactly as it
 found it.
 
 The pipeline is NOT silenced: ``run()`` still writes the artefact while the
-test runs, and ``check_integration.py`` still finds it.  Only the residue
+test runs, and the tracked artefact is still written.  Only the residue
 after the test is undone.
 
 The ``traces.json`` audit trail needs no guard: it is gitignored, so it

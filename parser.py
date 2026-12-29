@@ -4,9 +4,8 @@ The parser is DOMAIN-AGNOSTIC: it knows about arithmetic, not about any
 application domain.  The examples in the docstrings below therefore use
 neutral placeholder names (``k_rate``, ``dA_1``, ``V * C / (K + C)``) and
 never application-specific vocabulary -- an organ, an enzyme or a model's
-parameter names.  A domain word leaks into this module by accident, and the
-leak is caught by the repository's leakage gate
-(``scripts/check_fin14_exports.py leakage``).
+parameter names.  A domain word leaking into this module by accident would be caught by
+the repository's executable tests.
 """
 import re
 from typing import List, Optional, Tuple, Dict, Any, cast

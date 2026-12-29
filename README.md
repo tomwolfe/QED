@@ -157,11 +157,6 @@ the verdict is left untouched.
 ├── test_tether_invariants.py  # Lean invariant binding tests
 ├── run_tests.py               # End-to-end test suite
 ├── TetherInvariants.lean      # Lean bindings for Tether kernel invariants
-├── check_sorry.py             # Helper script for sorry detection verification
-├── check_parser.py            # Helper script for parser verification
-├── check_type.py              # Helper script for type inference verification
-├── check_tactic.py            # Helper script for tactic selection verification
-├── check_integration.py       # Integration check with real Lean compiler
 ├── README.md                  # This file
 ├── IMPLEMENTATION_SUMMARY.md  # Implementation status report
 ├── traces.json                # Generated audit trail
@@ -273,14 +268,13 @@ thing -- otherwise it keeps its rational type and the run fails closed.
 ```bash
 python3 -m pytest test_pipeline.py -v  # all unit tests
 python3 run_tests.py  # End-to-end tests (18 tests, requires Lean 4)
-python3 check_integration.py  # Integration check with real Lean compiler
 ```
 
 A test run leaves the repository exactly as it found it. `output.lean` is a
 tracked file, and every successful proof rewrites it, so the artefact's
 bytes are snapshotted before each test and restored after it (see
 `conftest.py` and `artifact_guard.py`). The pipeline is not silenced: a run
-still writes the artefact, and `check_integration.py` still finds it.
+still writes the artefact, and the tracked output is restored afterwards.
 
 ## Tether Integration
 
@@ -292,7 +286,6 @@ This project uses Tether for orchestration and verification. Missions are define
 - `qed-03-type-inference.yaml`: Verifies type inference
 - `qed-04-tactic-policy.yaml`: Refactors tactic selection
 - `qed-05-integration-validation.yaml`: End-to-end verification
-- `veritrial-formal-gate.yaml` (in `tether/missions`): Enforced clean-room PBPK formal-verification gate (runs the VeriTrial->QED bridge, then `verify_pbpk_lemmas.py`, with required review + retry-on-rejection)
 
 ### Formal ODE verification (VeriTrial PBPK)
 

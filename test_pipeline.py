@@ -4589,7 +4589,7 @@ def test_the_pipeline_still_writes_the_artifact_during_a_test(tmp_path) -> None:
     """The guard must not SILENCE the pipeline.
 
     ``run()`` still writes the artefact -- that is its job, and
-    ``check_integration.py`` asserts the file exists after a run.  The guard
+    the tracked artefact exists after a run.  The guard
     only undoes the residue after the test.
     """
     from agentic_pipeline import LeanAgenticPipeline

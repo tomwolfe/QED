@@ -28,7 +28,7 @@ its BYTES before a test, and put those bytes back afterwards.
   exist, and never leaves one that did.
 
 The pipeline is NOT silenced.  ``run()`` still writes the artefact while the
-guarded block runs, and ``check_integration.py`` still finds it; only the
+guarded block runs, and the tracked artefact is still written; only the
 residue after the block is undone.
 """
 

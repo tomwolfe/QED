@@ -199,10 +199,6 @@ A CLI-based agentic pipeline that converts constrained mathematical statements (
 ├── parser.py              # Hardened recursive descent parser
 ├── test_pipeline.py          # comprehensive unit tests
 ├── run_tests.py           # End-to-end test suite
-├── check_sorry.py         # Helper script for sorry detection verification
-├── check_parser.py        # Helper script for parser verification
-├── check_type.py          # Helper script for type inference verification
-├── check_tactic.py        # Helper script for tactic selection verification
 ├── missions/              # Tether mission files
 │   ├── qed-01-no-sorry-gate.yaml
 │   ├── qed-02-parser-hardening.yaml
@@ -328,7 +324,7 @@ remains green (22/22 on re-verification; 18/18 at the time of the rename).
 
 **4. `generate_lean_code(expression, free_vars=None)`.**
 `free_vars` is now optional and defaults to `None`, normalised to `[]`. Every
-existing caller (`execute_tactic_loop`, `test_pipeline.py`, `check_type.py`) already
+existing caller (`execute_tactic_loop`, `test_pipeline.py`) already
 passed it explicitly, so no call site or generated theorem changed; this only makes
 `generate_lean_code(expr)` a valid one-argument call. It does not affect the type
 inference, which already derives the variable type from the expression alone.

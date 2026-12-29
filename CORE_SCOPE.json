@@ -16,7 +16,9 @@
     "run_tests.py",
     "conftest.py"
   ],
-  "quarantined_downstream_exports": [
+  "declared_macro_vocabulary_symbol": "parser.SUPPORTED_MACROS",
+  "required_model": "opencode-go/deepseek-v4.1-flash",
+  "removed_downstream_exports": [
     "AureliusExport.lean",
     "VeriTrialExport.lean",
     "DriftExport.lean",
@@ -29,6 +31,5 @@
     "missions/qed-multi-axiom-gate.yaml",
     "missions/qed-veritrial-formal-pipeline.yaml"
   ],
-  "declared_macro_vocabulary_symbol": "parser.SUPPORTED_MACROS",
-  "required_model": "opencode-go/deepseek-v4.1-flash"
+  "removed_downstream_exports_note": "Deleted by genuine QED mission qed-39 as quarantined downstream scope; names are retained only for audit."
 }
