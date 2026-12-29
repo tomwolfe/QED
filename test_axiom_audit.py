@@ -1681,3 +1681,39 @@ def test_axiom_audit_cli_entrypoint_help_runs_main_guard() -> None:
     assert proc.returncode == 0
     combined = proc.stdout + proc.stderr
     assert "usage" in combined.lower()
+
+def test_axiom_audit_no_axioms_double_trailing_quote_rejected_and_output_order(
+        tmp_path, monkeypatch) -> None:
+    import types
+    import axiom_audit as aa
+
+    reports, missing = parse_axiom_reports(
+        "ghost'' does not depend on any axioms\n", ["ghost"]
+    )
+    assert reports == {}
+    assert missing == ["ghost"]
+
+    target = tmp_path / "Order.lean"
+    target.write_text("theorem t : 1 = 1 := rfl\n", encoding="utf-8")
+    monkeypatch.setattr(aa, "_toolchain_version", lambda *a, **k: "Lean test")
+
+    def fake_run(cmd, **kwargs):
+        return types.SimpleNamespace(
+            returncode=0,
+            stdout="'t' depends on axioms: [propext]\n",
+            stderr="stderr-tail",
+        )
+
+    monkeypatch.setattr(aa.subprocess, "run", fake_run)
+    result = aa.audit_file(
+        target,
+        repo_root=tmp_path,
+        lean_cmd=["lean"],
+        lean_env={"X": "1"},
+        timeout=42,
+    )
+    assert result["ok"] is True
+    assert result["reports"] == {"t": ["propext"]}
+    assert result["compile_output_tail"] == (
+        "'t' depends on axioms: [propext]\nstderr-tail"
+    )
