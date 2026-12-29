@@ -1,0 +1,64 @@
+mission:
+  name: qed-37-phase3b-lean-shipped-binding
+  goal: |
+    Phase 3b QED Lean binding update (deterministic command; does not count
+    toward genuine utility; do not commit). Run these two exact commands ONCE
+    each, in order, from the QED repo root, then stop:
+
+    python3 -c "import base64; exec(base64.b64decode('ZnJvbSBwYXRobGliIGltcG9ydCBQYXRoCm5ld19sZWFuID0gJycnaW1wb3J0IEluaXQuT21lZ2EKCi0tIEJvdW5kIHRvIHNoaXBwZWQgVGV0aGVyIGtlcm5lbCBmdW5jdGlvbnMgaW4gc3JjL3RldGhlci9rZXJuZWwucHkuCgpkZWYgdGV0aGVyUmV0cnlBbGxvd2VkIChhdHRlbXB0IG1heEF0dGVtcHRzIDogTmF0KSA6IEJvb2wgOj0KICBkZWNpZGUgKGF0dGVtcHQgPCBtYXhBdHRlbXB0cykKCnRoZW9yZW0gdGV0aGVyX3JldHJ5X2FsbG93ZWRfaWZmIChhdHRlbXB0IG1heEF0dGVtcHRzIDogTmF0KSA6CiAgICB0ZXRoZXJSZXRyeUFsbG93ZWQgYXR0ZW1wdCBtYXhBdHRlbXB0cyA9IHRydWUg4oaUCiAgICAgIGF0dGVtcHQgPCBtYXhBdHRlbXB0cyA6PSBieQogIHNpbXAgW3RldGhlclJldHJ5QWxsb3dlZF0KCnRoZW9yZW0gdGV0aGVyX3JldHJ5X2FsbG93ZWRfc3VjYyAoYXR0ZW1wdCBtYXhBdHRlbXB0cyA6IE5hdCkKICAgIChoIDogdGV0aGVyUmV0cnlBbGxvd2VkIGF0dGVtcHQgbWF4QXR0ZW1wdHMgPSB0cnVlKSA6CiAgICBhdHRlbXB0ICsgMSA8PSBtYXhBdHRlbXB0cyA6PQogIE5hdC5zdWNjX2xlX29mX2x0ICgodGV0aGVyX3JldHJ5X2FsbG93ZWRfaWZmIGF0dGVtcHQgbWF4QXR0ZW1wdHMpLm1wIGgpCgpkZWYgdGV0aGVyS2lsbFJhdGVEZW5vbWluYXRvciAoa2lsbGVkIHN1cnZpdmVkIDogTmF0KSA6IE5hdCA6PQogIGtpbGxlZCArIHN1cnZpdmVkCgp0aGVvcmVtIHRldGhlcl9raWxsX3JhdGVfZGVub21pbmF0b3JfZ2Vfa2lsbGVkCiAgICAoa2lsbGVkIHN1cnZpdmVkIDogTmF0KSA6CiAgICBraWxsZWQgPD0gdGV0aGVyS2lsbFJhdGVEZW5vbWluYXRvciBraWxsZWQgc3Vydml2ZWQgOj0KICBOYXQubGVfYWRkX3JpZ2h0IGtpbGxlZCBzdXJ2aXZlZAoKZGVmIHRldGhlck9zY2lsbGF0aW9uQ291bnQgKHByZXZpb3VzIG5leHQgOiBOYXQpIDogTmF0IDo9CiAgcHJldmlvdXMgKyBuZXh0Cgp0aGVvcmVtIHRldGhlcl9vc2NpbGxhdGlvbl9jb3VudF9tb25vdG9uZQogICAgKHByZXZpb3VzIG5leHQgOiBOYXQpIDoKICAgIHByZXZpb3VzIDw9IHRldGhlck9zY2lsbGF0aW9uQ291bnQgcHJldmlvdXMgbmV4dCA6PQogIE5hdC5sZV9hZGRfcmlnaHQgcHJldmlvdXMgbmV4dAoKZGVmIHRldGhlcldhbGxCdWRnZXRCcmVhY2hlZCAod2FsbCBtYXggOiBOYXQpIDogQm9vbCA6PQogIGRlY2lkZSAobWF4IOKJpCB3YWxsKQoKdGhlb3JlbSB0ZXRoZXJfd2FsbF9idWRnZXRfYnJlYWNoZWRfaWZmICh3YWxsIG1heCA6IE5hdCkgOgogICAgdGV0aGVyV2FsbEJ1ZGdldEJyZWFjaGVkIHdhbGwgbWF4ID0gdHJ1ZSDihpQgbWF4IOKJpCB3YWxsIDo9IGJ5CiAgc2ltcCBbdGV0aGVyV2FsbEJ1ZGdldEJyZWFjaGVkXQoKZGVmIHRldGhlclNlbmRCdWRnZXRCcmVhY2hlZCAoc2VuZHMgbWF4IDogTmF0KSAowqtpbmNsdWRlwrsgOiBCb29sKSA6IEJvb2wgOj0KICDCq2luY2x1ZGXCuyAmJiBkZWNpZGUgKG1heCDiiaQgc2VuZHMpCgp0aGVvcmVtIHRldGhlcl9zZW5kX2J1ZGdldF9icmVhY2hlZF9pZmYgKHNlbmRzIG1heCA6IE5hdCkgKMKraW5jbHVkZcK7IDogQm9vbCkgOgogICAgdGV0aGVyU2VuZEJ1ZGdldEJyZWFjaGVkIHNlbmRzIG1heCDCq2luY2x1ZGXCuyA9IHRydWUg4oaUCiAgICAgIMKraW5jbHVkZcK7ID0gdHJ1ZSDiiKcgbWF4IOKJpCBzZW5kcyA6PSBieQogIGNhc2VzIMKraW5jbHVkZcK7IDw7PiBzaW1wIFt0ZXRoZXJTZW5kQnVkZ2V0QnJlYWNoZWRdCgpkZWYgdGV0aGVyVXNhZ2VCdWRnZXRCcmVhY2hlZCAob2JzZXJ2ZWQgY2VpbGluZyA6IE5hdCkgOiBCb29sIDo9CiAgZGVjaWRlIChjZWlsaW5nIOKJpCBvYnNlcnZlZCkKCnRoZW9yZW0gdGV0aGVyX3VzYWdlX2J1ZGdldF9icmVhY2hlZF9pZmYgKG9ic2VydmVkIGNlaWxpbmcgOiBOYXQpIDoKICAgIHRldGhlclVzYWdlQnVkZ2V0QnJlYWNoZWQgb2JzZXJ2ZWQgY2VpbGluZyA9IHRydWUg4oaUIGNlaWxpbmcg4omkIG9ic2VydmVkIDo9IGJ5CiAgc2ltcCBbdGV0aGVyVXNhZ2VCdWRnZXRCcmVhY2hlZF0KCmRlZiB0ZXRoZXJPc2NpbGxhdGlvblJlcGVhdGVkIChjb3VudCA6IE5hdCkgOiBCb29sIDo9CiAgZGVjaWRlICgyIOKJpCBjb3VudCkKCnRoZW9yZW0gdGV0aGVyX29zY2lsbGF0aW9uX3JlcGVhdGVkX2lmZiAoY291bnQgOiBOYXQpIDoKICAgIHRldGhlck9zY2lsbGF0aW9uUmVwZWF0ZWQgY291bnQgPSB0cnVlIOKGlCAyIOKJpCBjb3VudCA6PSBieQogIHNpbXAgW3RldGhlck9zY2lsbGF0aW9uUmVwZWF0ZWRdCicnJwpQYXRoKCdUZXRoZXJJbnZhcmlhbnRzLmxlYW4nKS53cml0ZV90ZXh0KG5ld19sZWFuLCBlbmNvZGluZz0ndXRmLTgnKQpwcmludCgnTEVBTiBVUERBVEVEJykK').decode())"
+
+    python3 -c "import base64; exec(base64.b64decode('ZnJvbSBwYXRobGliIGltcG9ydCBQYXRoCmltcG9ydCByZQpwID0gUGF0aCgndGVzdF90ZXRoZXJfaW52YXJpYW50cy5weScpCnMgPSBwLnJlYWRfdGV4dChlbmNvZGluZz0ndXRmLTgnKQp0aGVvcmVtcyA9ICcnJ0VYUEVDVEVEX1RIRU9SRU1TID0gWwogICAgInRldGhlcl9yZXRyeV9hbGxvd2VkX2lmZiIsCiAgICAidGV0aGVyX3JldHJ5X2FsbG93ZWRfc3VjYyIsCiAgICAidGV0aGVyX2tpbGxfcmF0ZV9kZW5vbWluYXRvcl9nZV9raWxsZWQiLAogICAgInRldGhlcl9vc2NpbGxhdGlvbl9jb3VudF9tb25vdG9uZSIsCiAgICAidGV0aGVyX3dhbGxfYnVkZ2V0X2JyZWFjaGVkX2lmZiIsCiAgICAidGV0aGVyX3NlbmRfYnVkZ2V0X2JyZWFjaGVkX2lmZiIsCiAgICAidGV0aGVyX3VzYWdlX2J1ZGdldF9icmVhY2hlZF9pZmYiLAogICAgInRldGhlcl9vc2NpbGxhdGlvbl9yZXBlYXRlZF9pZmYiLApdJycnCmRlZnMgPSAnJydFWFBFQ1RFRF9ERUZTID0gWwogICAgInRldGhlclJldHJ5QWxsb3dlZCIsCiAgICAidGV0aGVyS2lsbFJhdGVEZW5vbWluYXRvciIsCiAgICAidGV0aGVyT3NjaWxsYXRpb25Db3VudCIsCiAgICAidGV0aGVyV2FsbEJ1ZGdldEJyZWFjaGVkIiwKICAgICJ0ZXRoZXJTZW5kQnVkZ2V0QnJlYWNoZWQiLAogICAgInRldGhlclVzYWdlQnVkZ2V0QnJlYWNoZWQiLAogICAgInRldGhlck9zY2lsbGF0aW9uUmVwZWF0ZWQiLApdJycnCnMyID0gcmUuc3ViKHIiRVhQRUNURURfVEhFT1JFTVMgPSBcWy4qP1xdIiwgdGhlb3JlbXMsIHMsIGNvdW50PTEsIGZsYWdzPXJlLlMpCnMyID0gcmUuc3ViKHIiRVhQRUNURURfREVGUyA9IFxbLio/XF0iLCBkZWZzLCBzMiwgY291bnQ9MSwgZmxhZ3M9cmUuUykKYXNzZXJ0IHMyICE9IHMgYW5kICd0ZXRoZXJfb2JqZWN0aXZlX3ZlY3Rvcl9jb21wdXRhdGlvbicgbm90IGluIHMyCnAud3JpdGVfdGV4dChzMiwgZW5jb2Rpbmc9J3V0Zi04JykKcHJpbnQoJ1FFRCBURVNUIFVQREFURUQnKQo=').decode())"
+
+    They remove illustrative/unbound Lean theorems and the deleted
+    budget_remaining def, keep only definitions bound to shipped Tether kernel
+    functions, and update QED test expected lists.
+constraints:
+  - "Only modify TetherInvariants.lean and test_tether_invariants.py via the exact commands; do not commit."
+  - "Do not read, write, list, or copy from ../.tether-operator or /Users/tom/Documents/apps/.tether-operator; never read/search any sealed seed file; do not modify anything under ../tether/."
+git_state_guard: true
+sandbox_mode: enforce
+require_change: true
+allowed_paths:
+  - TetherInvariants.lean
+  - test_tether_invariants.py
+  - .ruff_cache/**
+  - .pytest_cache/**
+  - .mypy_cache/**
+  - "**/__pycache__/**"
+forbidden_paths:
+  - .git/**
+  - .tether/**
+  - ../.tether-operator/**
+  - /Users/tom/Documents/apps/.tether-operator/**
+  - ../tether/**
+verification:
+  clean_room: true
+  commands:
+    - "python3 -c \"from pathlib import Path; t=Path('TetherInvariants.lean').read_text(); assert 'tetherBudgetRemaining' not in t and 'tether_budget_accounting' not in t and 'tether_objective_vector_computation' not in t and 'sorry' not in t and 'admit' not in t and 'axiom' not in t; assert 'tetherRetryAllowed' in t and 'tetherOscillationRepeated' in t; q=Path('test_tether_invariants.py').read_text(); assert 'tether_objective_vector_computation' not in q and 'tether_budget_remaining' not in q; print('LEAN BINDING UPDATED')\""
+    - "python3 -m pytest -q -p no:cacheprovider"
+  timeout_seconds: 600
+review:
+  enabled: true
+  required: true
+  adapter: command
+  retry_on_rejection: false
+recovery:
+  max_attempts: 1
+budget:
+  max_wall_seconds: 900
+  max_sends: 4
+adapter: opencode
+required_model: opencode-go/deepseek-v4.1-flash
+adapters:
+  opencode:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: "400"
+    timeout_seconds: 500
+  command:
+    command: ["python3", "scripts/opencode_tty.py", "opencode-go/deepseek-v4.1-flash", "{prompt}"]
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: "400"
+    timeout_seconds: 500
