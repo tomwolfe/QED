@@ -85,8 +85,6 @@ verification:
     - command: "python3 -m pytest test_pipeline.py -q -p no:cacheprovider -k 'tactic_candidates or select_tactic or suggest_type or involves_derivative or is_ode or ast_only or goal_in_context or lean_rendering'"
       contains: "passed"
   timeout_seconds: 600
-  auto_probes:
-    enabled: false
 review:
   enabled: true
   required: true

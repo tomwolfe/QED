@@ -143,19 +143,29 @@ the verdict is left untouched.
 
 ```
 .
-├── agentic_pipeline.py    # Main pipeline implementation
-├── parser.py              # Recursive descent parser
-├── test_pipeline.py          # comprehensive unit tests
-├── run_tests.py           # End-to-end test suite
-├── check_sorry.py         # Helper script for sorry detection verification
-├── check_parser.py        # Helper script for parser verification
-├── check_type.py          # Helper script for type inference verification
-├── check_tactic.py        # Helper script for tactic selection verification
-├── check_integration.py   # Integration check with real Lean compiler
-├── README.md              # This file
+├── agentic_pipeline.py        # Main pipeline implementation
+├── parser.py                  # Strict AST parser and canonical printer
+├── axiom_audit.py             # Fail-closed theorem axiom report audit
+├── claim_binding.py           # Declaration discovery and statement hashing
+├── artifact_guard.py          # Snapshot/restore tracked runtime artifacts
+├── test_pipeline.py           # Pipeline unit tests
+├── test_semantic_closure.py   # Parser and semantic closure tests
+├── test_semantic_binding.py   # Statement binding tests
+├── test_axiom_audit.py        # Axiom audit tests
+├── test_parser_mutation.py    # Parser mutation tests
+├── test_adversarial_*.py      # Adversarial parser and pipeline tests
+├── test_tether_invariants.py  # Lean invariant binding tests
+├── run_tests.py               # End-to-end test suite
+├── TetherInvariants.lean      # Lean bindings for Tether kernel invariants
+├── check_sorry.py             # Helper script for sorry detection verification
+├── check_parser.py            # Helper script for parser verification
+├── check_type.py              # Helper script for type inference verification
+├── check_tactic.py            # Helper script for tactic selection verification
+├── check_integration.py       # Integration check with real Lean compiler
+├── README.md                  # This file
 ├── IMPLEMENTATION_SUMMARY.md  # Implementation status report
-├── traces.json            # Generated audit trail
-└── output.lean            # Generated verified Lean 4 source
+├── traces.json                # Generated audit trail
+└── output.lean                # Generated verified Lean 4 source
 ```
 
 ## Safety Protocol

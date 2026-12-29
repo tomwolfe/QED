@@ -51,8 +51,6 @@ verification:
     - command: "python3 -m pytest test_adversarial_unknown_macro_fail_closed.py -q -p no:cacheprovider"
       contains: "passed"
   timeout_seconds: 1200
-  auto_probes:
-    enabled: false
 review:
   enabled: true
   required: true

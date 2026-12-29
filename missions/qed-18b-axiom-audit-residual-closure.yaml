@@ -99,8 +99,6 @@ verification:
     - command: "python3 -m pytest test_axiom_audit.py -q -p no:cacheprovider"
       contains: "passed"
   timeout_seconds: 600
-  auto_probes:
-    enabled: false
 review:
   enabled: true
   required: true

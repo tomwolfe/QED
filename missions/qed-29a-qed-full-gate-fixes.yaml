@@ -63,8 +63,6 @@ verification:
     - command: "python3 -m pytest test_derivative_ode.py -q -p no:cacheprovider"
       contains: "passed"
   timeout_seconds: 600
-  auto_probes:
-    enabled: false
 review:
   enabled: true
   required: true
