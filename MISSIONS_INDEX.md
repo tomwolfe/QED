@@ -4,7 +4,7 @@ Current closure missions plus the current pass mission file are retained.
 Superseded redo missions, failed attempts, and historical mission YAML files
 were deleted to meet the amended Phase 0 mission-count cap (reduced by at least half).
 
-Retained mission YAML files: 45.
+Retained mission YAML files: 47.
 
 | Mission | Path | Basis |
 |---|---|---|
@@ -53,3 +53,4 @@ Retained mission YAML files: 45.
 | `qed-35a3-add-axiom-audit-tests-command` | `missions/qed-35a3-add-axiom-audit-tests-command.yaml` | current closure evidence |
 | `qed-36-phase1-docs-and-compression` | `missions/qed-36-phase1-docs-and-compression.yaml` | current pass mission file |
 | `two-repo-04c-remove-sibling-refs-qed` | `missions/two-repo-04c-remove-sibling-refs-qed.yaml` | current closure evidence |
+| `qed-37-phase3b-lean-shipped-binding` | `missions/qed-37-phase3b-lean-shipped-binding.yaml` | current pass mission file |
