@@ -3032,45 +3032,6 @@ def test_candidates_for_an_ode_lead_with_a_field_simp_chain() -> None:
 # 1.0000 (60/60) warm, and the difference is entirely this: without Mathlib
 # the prover tests fail closed and never reach the code below. Both are pure
 # string handling, so both are testable anywhere.
-
-
-def test_execute_with_initial_code_delegates_to_the_tactic_loop() -> None:
-    # qed-01's contract names BOTH execute_tactic_loop and
-    # _execute_with_initial_code, but nothing covered the second: it extracts
-    # the expression after the LAST ': ... := by' and hands the rest to the
-    # loop. A mutant that broke this delegation survived the whole suite.
-    from agentic_pipeline import LeanAgenticPipeline
-
-    p = LeanAgenticPipeline(use_mathlib=False, lean_path="lean")
-    res = p._execute_with_initial_code(
-        "theorem qed_goal : 2 + 2 = 4 := by\n  norm_num\n"
-    )
-    assert res["success"] is True
-    assert res["lean_code"].startswith("theorem qed_goal : (2 + 2) = 4")
-
-
-def test_execute_with_initial_code_fails_closed_without_a_by_block() -> None:
-    # No ': ... := by' means there is no expression to extract. This must be
-    # an explicit failure, not a pass with an empty proof.
-    from agentic_pipeline import LeanAgenticPipeline
-
-    p = LeanAgenticPipeline(use_mathlib=False, lean_path="lean")
-    res = p._execute_with_initial_code("theorem qed_goal : 2 + 2 = 4\n")
-    assert res["success"] is False
-    assert "Could not extract expression" in res["error"]
-    assert res["attempts"] == []
-
-
-def test_execute_with_initial_code_does_not_smuggle_sorry() -> None:
-    from agentic_pipeline import LeanAgenticPipeline
-
-    p = LeanAgenticPipeline(use_mathlib=False, lean_path="lean")
-    res = p._execute_with_initial_code(
-        "theorem qed_goal : 2 + 2 = 4 := by\n  sorry\n"
-    )
-    assert "sorry" not in res.get("lean_code", "")
-
-
 def _typed_pipeline(monkeypatch, var_type: str):
     """A pipeline whose inferred variable type is pinned.
 
@@ -3442,17 +3403,6 @@ def test_adapter_repair_rejects_a_sorry_proof(monkeypatch) -> None:
     ]
     assert adapter_attempts, res["attempts"]
     assert all(a["has_sorry"] for a in adapter_attempts), adapter_attempts
-
-
-def test_execute_with_initial_code_never_echoes_a_sorry_artifact() -> None:
-    """A sorry-bearing artefact must never be handed back as a result."""
-    from agentic_pipeline import LeanAgenticPipeline
-    p = LeanAgenticPipeline(use_mathlib=False, lean_path="lean")
-    res = p._execute_with_initial_code("theorem qed_goal : 1 = 1\n  sorry\n")
-    assert res["success"] is False
-    assert "sorry" not in res.get("lean_code", "")
-
-
 # ---------------------------------------------------------------------------
 # qed-03-type-inference: context-aware type selection.
 #

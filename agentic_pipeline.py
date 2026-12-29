@@ -3278,47 +3278,6 @@ class LeanAgenticPipeline:
             'attempts': attempts
         }
     
-    def _execute_with_initial_code(self, initial_code: str, max_iterations: int = 15) -> Dict[str, Any]:
-        """
-        Execute tactic loop with pre-generated initial code.
-        
-        The initial code is only a SOURCE for the statement: its proof is
-        discarded and the tactic loop searches for a fresh one, so a `sorry`
-        in the initial proof never reaches the result -- the file is rebuilt
-        from the statement and re-verified by the loop's own gate.
-        
-        What the method must not do is ECHO a sorry-bearing artefact back as
-        though it were a result, so the failure path below refuses to.
-        
-        Args:
-            initial_code: Initial Lean code
-            max_iterations: Maximum iterations
-            
-        Returns:
-            Dictionary with results
-        """
-        # Extract expression from initial code
-        match = re.search(r': (.+?) := by', initial_code)
-        if not match:
-            # Never echo a sorry-bearing artefact back as a result.
-            has_sorry, sorry_reason = self.check_for_sorry(initial_code, '')
-            if has_sorry:
-                return {
-                    'success': False,
-                    'error': f'Initial code contains a sorry placeholder: {sorry_reason}',
-                    'lean_code': '',
-                    'attempts': []
-                }
-            return {
-                'success': False,
-                'error': 'Could not extract expression from initial code',
-                'lean_code': initial_code,
-                'attempts': []
-            }
-        
-        expression = match.group(1)
-        return self.execute_tactic_loop(expression, max_iterations)
-    
     def write_trace(self, result: Dict[str, Any],
                     path: Optional[str] = None) -> bool:
         """Write the audit trail for *result* to the trace file.
