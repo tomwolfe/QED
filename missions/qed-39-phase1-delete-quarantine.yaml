@@ -1,0 +1,101 @@
+{
+  "mission": {
+    "name": "qed-39-phase1-delete-quarantine",
+    "goal": "Delete quarantined downstream QED exports/checks/demo and update core scope, docs, stale comments, and mission index. Deterministic command mission: run the exact command once, do not commit, and do not modify anything outside allowed_paths.\n\n    python3 -c \"import base64,zlib; exec(zlib.decompress(base64.b64decode('eJztWOFu2zYQ/q+nILQfkjZbWdoC21pkQNYYWNCkyZJsWNEEEiNRDhuJVEgqibEO2EP0556uT7I7UrJlW3FabMAwYEGBNOTd6Xjffcc7eoWSFampuSr5JeFVLZUhx/Cn1/7/nZbC85SUhuzYjTCIg8greMk0rLz1CPwEu41iJW/05B6V4pJREYxI8AtT/ExxWq6s7ylemKU1Z2ZSMTVlwnC6ovBSVjVVpoI9Ws5Xb8F8MUvqy/o6KVlVUR3Xs86WzhSvjd7Krlh2ndDWwYQ5wyi3KlNwsf2sFehbcrtaKjVr9dwKeKSZWloys5otL9DM8GzNGBeGTRU1XIol8RuWf/0kUeyWa5Z3O3B2xa6Y0PyWJTmrpDN34RVSETgW4YJYPJ7bT9QAi8VrCzftEi9IHbN7ro0OIydlJeNGlFxch5Hn6UzWLMFEWKgHL49OJsnpy6PjSYx5EDgpEMC/4lLSXIcLxVgxmieG3ZuQiUzmXEx3gsYU42+DKPIErWzGWPm4lnUY3DRUUUBbsDzJ5Z3QBixUHQKQZVb2baDgzLfDMhdg0Vp+XDYR0jCrEDoo9ljJDMvJ5YxA0jXgBvlpskcqrjXgQgCL8dPvCNWk5ydZ2HUneUECZ82djyoGUTfUykpRzgiCRJucmzjwol6Y4zvFDXPhsuHMm6puwzkCSHPI9Z0nEfmKBOeY7WshBVZCvCvWw+tksrt3OImrPPCQrm5/EyxermSdQHoV/N6i04bm44c/P374A/6R9eRf3VuiwermnBDDdnv0WN9cJQmED7LVlZ1S2MDCL0h+E+u65MZuhhFmO0ANe7E2UDT0HYeqtXTQ6MLGBwMbv5NchFa1i7XdMxC2uqQZayNSz8yVFE8HXSPkC7K/WHEyBD+LEJTkAOoVQRoDSdX5vNpB+Ie+pA0vS2KzQxNzxSCnDCsgUCNCRU7SIQ9S4rSghOWaYK6NPskYrhhFs2vM1sbUjSFcg9PaSAVLtDBM3VGV6/gBZ8ckxSpssMiPAZEKfk2pYfGMVmVKQkAnNQw+o7ZaXuk0ek4mAmQz+EKGtXwM+VuR4x+OX5HWhK3sPHPhRHskVI1wJ5hfKuPvka6XiudTYAxsCefM2pWQjjowbhqO58ICy+4AbqCqmo0leMDesQy/Fi3h0zKoR1UzyETdwKfUrEfF/cPjg8nh5PXZ7tn+0evk9OfDw92TN5aatgo6hY3c1MPZrj8h2/81GkdALb1ELb3MLXv4eRIFYcruWdZgdK2NpJSyBrwgabRJal4zVHcYpku+pFHrzeLnM6xFGN8Wgx66ehBdF5oeuItYeXjbtn9uwtKKrXBnFy6TCm4KcidVToAI10BdYSSkMpCwknlTMrycaJZxvA3mlD0XKIxMzWgzvTIohMwA81JzoO7sPNDWIJ0yS59zEabp5m6nk0/TaF491j2EQ230ESSbEq5UtnDtXKz75mCil6CM0Njy0kaxh0Y9iAYyoRAjIst8RATQGPxzbWgYAAE4VrdkCld210ClwyVztWa+cPc1ONslVtAvj13hxLAvqqphoqcXjVo/MikKPNjneRATctSawhrM8+YzXRkyMPdplQMbHaMasDCu4GJvSVz36G4EQglU43izb0MK4MuFaz9vFmwqhFtByGH1ZiOPUNL5hvgj9FZvNLfSzx+7NSddly/RYFaZldbXRkuzCvu+LMlKqWGCsIw39h58rOH14HNJIbAUBkHOCpvnSQbXauJ6wEVTqQea1a5N701h2IkmdhzDjYfmNitlBziU6vr1pNew293QX+nt/WjoNL49jR+5wCPzgPIY9dCf10B/RHxqp7asn152+Z7LKnHdL66s1GtC/KykvEougQDwuU5rlcR+b2ZpwW/dcE2/b8PqipH2L/pJ4j+Eo7+qbuvQRuWel5uU+9MC3HXMhK3k5nHHv1gEGWcJF+WBwRpDNDRYD4SX+KuTNioPTtmD2utjN+oP9liD+o/N4J+gtHpNDeRCF61efPsottHvmj/ME1b6MAfuEB92MNXZeCq3csZqzdj1+PZZvD0uSqqvfOCuByVjI5Efnjj/J/F/lsQtqMsEfhjp/8n7d8nbxnZtG25jl+soGM0fsUZWcQnnR8qrNdUh/k/Wh0U7gmUCnyOM6yaWxsalPiTB/tXVleFuhOf3vV7kcP/0FIbI02T/9d7kVztDcmxCQGpjC2IfBRMh7zCNIQgsD8POZjeNB1E8LeVlGHxpR3Z8qXO2Fw4HJ92DVvc09mb38KB9ciTPvoFGkBSbhX4rmQjn7kS/Y7+vrF/Be5K6l7ZxfUU12x7n9lluvIAzJSDT+bv1iHD78PCeZI1SOJDUgM/cJ9vKvofwFSR4xFDQJQw3bRXvwgKJxesQp9luqsWXBHnXjbgISw96PvhkUCvoucMAXzCOf9w9nWyTvcnB5GxCjl5BOJfDFXl/AQpQ9Ts=')).decode())\""
+  },
+  "constraints": [
+    "Only modify CORE_SCOPE.json, README.md, IMPLEMENTATION_SUMMARY.md, parser.py, artifact_guard.py, conftest.py, test_pipeline.py, test_semantic_closure.py, MISSIONS_INDEX.md and delete the listed quarantined files via the exact command; do not commit.",
+    "Do not read, write, list, or copy from ../.tether-operator or /Users/tom/Documents/apps/.tether-operator; never read/search any sealed seed file; do not modify anything under ../tether/."
+  ],
+  "git_state_guard": true,
+  "sandbox_mode": "enforce",
+  "require_change": true,
+  "allowed_paths": [
+    "CORE_SCOPE.json",
+    "README.md",
+    "IMPLEMENTATION_SUMMARY.md",
+    "parser.py",
+    "artifact_guard.py",
+    "conftest.py",
+    "test_pipeline.py",
+    "test_semantic_closure.py",
+    "MISSIONS_INDEX.md",
+    "AureliusExport.lean",
+    "VeriTrialExport.lean",
+    "DriftExport.lean",
+    "EmergentiaExport.lean",
+    "Compartmental.lean",
+    "verify_pbpk_lemmas.py",
+    "scripts/check_aurelius_export.py",
+    "scripts/check_fin14_exports.py",
+    "check_sorry.py",
+    "check_parser.py",
+    "check_type.py",
+    "check_tactic.py",
+    "check_integration.py",
+    "check_qed02_revised.py",
+    "comprehensive_demo.py",
+    ".ruff_cache/**",
+    ".pytest_cache/**",
+    ".mypy_cache/**",
+    "**/__pycache__/**"
+  ],
+  "forbidden_paths": [
+    ".git/**",
+    ".tether/**",
+    "../.tether-operator/**",
+    "/Users/tom/Documents/apps/.tether-operator/**",
+    "../tether/**"
+  ],
+  "verification": {
+    "clean_room": true,
+    "commands": [
+      "python3 -c \"from pathlib import Path; assert not Path('AureliusExport.lean').exists(); assert not Path('scripts/check_fin14_exports.py').exists(); assert not Path('check_integration.py').exists(); assert 'removed_downstream_exports' in Path('CORE_SCOPE.json').read_text(); assert 'check_integration' not in Path('README.md').read_text(); idx=Path('MISSIONS_INDEX.md').read_text(); assert 'qed-39-phase1-delete-quarantine' in idx and 'Retained mission YAML files: 48.' in idx; print('QED DELETE OK')\"",
+      "python3 -m pytest test_semantic_closure.py test_axiom_audit.py test_parser_mutation.py -q -p no:cacheprovider"
+    ],
+    "timeout_seconds": 600
+  },
+  "review": {
+    "enabled": true,
+    "required": true,
+    "adapter": "command",
+    "retry_on_rejection": false
+  },
+  "recovery": {
+    "max_attempts": 1
+  },
+  "budget": {
+    "max_wall_seconds": 900,
+    "max_sends": 4
+  },
+  "adapter": "opencode",
+  "required_model": "opencode-go/deepseek-v4.1-flash",
+  "adapters": {
+    "opencode": {
+      "command": [
+        "python3",
+        "scripts/opencode_tty.py",
+        "opencode-go/deepseek-v4.1-flash",
+        "{prompt}"
+      ],
+      "env": {
+        "OPENCODE_MODEL": "opencode-go/deepseek-v4.1-flash",
+        "OPENCODE_TTY_TIMEOUT": "400"
+      },
+      "timeout_seconds": 500
+    },
+    "command": {
+      "command": [
+        "python3",
+        "scripts/opencode_tty.py",
+        "opencode-go/deepseek-v4.1-flash",
+        "{prompt}"
+      ],
+      "env": {
+        "OPENCODE_MODEL": "opencode-go/deepseek-v4.1-flash",
+        "OPENCODE_TTY_TIMEOUT": "400"
+      },
+      "timeout_seconds": 500
+    }
+  }
+}
