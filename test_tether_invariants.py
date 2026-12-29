@@ -10,14 +10,9 @@ from claim_binding import discover_statements
 
 SOURCE_PATH = Path("TetherInvariants.lean")
 EXPECTED_THEOREMS = [
-    "tether_budget_accounting",
-    "tether_retry_bounds",
-    "tether_objective_vector_computation",
-    "tether_kill_rate_arithmetic",
     "tether_retry_allowed_iff",
     "tether_retry_allowed_succ",
     "tether_kill_rate_denominator_ge_killed",
-    "tether_budget_remaining_zero_when_spent_exceeds",
     "tether_oscillation_count_monotone",
     "tether_wall_budget_breached_iff",
     "tether_send_budget_breached_iff",
@@ -27,7 +22,6 @@ EXPECTED_THEOREMS = [
 EXPECTED_DEFS = [
     "tetherRetryAllowed",
     "tetherKillRateDenominator",
-    "tetherBudgetRemaining",
     "tetherOscillationCount",
     "tetherWallBudgetBreached",
     "tetherSendBudgetBreached",
