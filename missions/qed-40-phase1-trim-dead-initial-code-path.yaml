@@ -1,0 +1,79 @@
+{
+  "mission": {
+    "name": "qed-40-phase1-trim-dead-initial-code-path",
+    "goal": "Phase 1 QED Batch D subtraction: delete the unused _execute_with_initial_code method from agentic_pipeline.py and its four tests in test_pipeline.py. Deterministic single command; run it once; do not commit.\n\n    python3 -c \"import base64,zlib; exec(zlib.decompress(base64.b64decode('eJx9UsGO0zAQvecrfLOtpl72hgpGWmnhDBK3KIrceNJON3Vce0rbv8d2utClQE6eybw3783MEKY984a2I64Z7v0UiH1NYXV9m0hVddA5JbhSD98+Pz+YDTjCvvPoYUQHyl+4/MBIH1QAYzuCMwlw/WTRbTQ/0rB8z2WFmhQ6C2fBWfosDKyDM/RHgu6EtO3QIaEZuwQEkRl394hTwFROwfSppEZZHdQ1lZtSs8J2Qc1u1db3Asi/9UEQ6c4EafL/tUEBQKexKG9CBEGUUJkgaiIV/YhUIvEC4MHZqL+HI8gqeuOibtpqmAJzySFDxzKXWk/2sqqyQRwYRnSRjEv2clEtcqcvR9cTTu4ZhjrHT/Hi+puklDM+fxE2Rd0GqIvTMfTQpdQ+bSxJrTOnZEkB578QqSv/9yJ41pkYfncoXcgE0nt0osmUKlt2U7to7PXJsk2bseW/hX4KhqbQjRiplW/J8miU8XlcQhTqIlSluJvppCxzM/W6yEmXCVYUXB3gB6RFzGOeVUZtlo/lddriCCx+eseMs/Oamrh8bFWkgF5IrTlfsbjUczno9Q0MPo7gRAHJGzz8gYbFFW1hfG2xgjad2+1pcq52E77S/eU6q59RqioM')).decode())\"\n"
+  },
+  "constraints": [
+    "Only modify agentic_pipeline.py and test_pipeline.py via the exact command; do not commit.",
+    "Do not read, write, list, or copy from ../.tether-operator or /Users/tom/Documents/apps/.tether-operator; never read/search any sealed seed file; do not modify anything under ../tether/."
+  ],
+  "git_state_guard": true,
+  "sandbox_mode": "enforce",
+  "require_change": true,
+  "allowed_paths": [
+    "agentic_pipeline.py",
+    "test_pipeline.py",
+    ".ruff_cache/**",
+    ".pytest_cache/**",
+    ".mypy_cache/**",
+    "**/__pycache__/**"
+  ],
+  "forbidden_paths": [
+    ".git/**",
+    ".tether/**",
+    "../.tether-operator/**",
+    "/Users/tom/Documents/apps/.tether-operator/**",
+    "../tether/**"
+  ],
+  "verification": {
+    "clean_room": true,
+    "commands": [
+      "python3 -c \"from pathlib import Path; a=Path('agentic_pipeline.py').read_text(); p=Path('test_pipeline.py').read_text(); assert '_execute_with_initial_code' not in a; assert '_execute_with_initial_code' not in p; print('BATCH D QED OK')\"",
+      "python3 -m pytest -q -p no:cacheprovider"
+    ],
+    "timeout_seconds": 900
+  },
+  "review": {
+    "enabled": true,
+    "required": true,
+    "adapter": "command",
+    "retry_on_rejection": false
+  },
+  "recovery": {
+    "max_attempts": 1
+  },
+  "budget": {
+    "max_wall_seconds": 1800,
+    "max_sends": 4
+  },
+  "adapter": "opencode",
+  "required_model": "opencode-go/deepseek-v4.1-flash",
+  "adapters": {
+    "opencode": {
+      "command": [
+        "python3",
+        "scripts/opencode_tty.py",
+        "opencode-go/deepseek-v4.1-flash",
+        "{prompt}"
+      ],
+      "env": {
+        "OPENCODE_MODEL": "opencode-go/deepseek-v4.1-flash",
+        "OPENCODE_TTY_TIMEOUT": "900"
+      },
+      "timeout_seconds": 900
+    },
+    "command": {
+      "command": [
+        "python3",
+        "scripts/opencode_tty.py",
+        "opencode-go/deepseek-v4.1-flash",
+        "{prompt}"
+      ],
+      "env": {
+        "OPENCODE_MODEL": "opencode-go/deepseek-v4.1-flash",
+        "OPENCODE_TTY_TIMEOUT": "900"
+      },
+      "timeout_seconds": 900
+    }
+  }
+}
