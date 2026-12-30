@@ -1,0 +1,77 @@
+{
+  "mission": {
+    "name": "qed-41-phase1-index-update",
+    "goal": "Update QED mission index to include qed-40 and qed-41 and count all retained YAMLs. Deterministic single command; do not commit.\n\n    python3 -c \"import base64,zlib; exec(zlib.decompress(base64.b64decode('eJx9UcFOwzAMvfcrfHMCTQGJwwTqAYkdJmADdgEJiYXFHZHaNCSeAG37d9KWwQEJX+zE9rOfX1aFtgGv+bW2L2Ab3waG2/TMfNk5gTeT+Xwym86fJ9PL8UPRGJTnwKUvAmnzzPTBgtyyNdatSlxzpUYos8rWFMuYwMiIAaexMdrWRZTFqm5fBB4Un7qpUcqMS05ovtZLEnhPrK0jA98N8Hhxcw094BmcjgrMofq/aFOTE30sd0W3TBvA6YbAOhD4RkadHiv/qiOdKA62USYxUdZZtrpWiQqp7iCYD7Un+1rrDH2otTeaCeVZBslslbZZbDr43QLBtdxN4SHZWc8tpjFe4JNDeVglt4V9C6Rwf5mj4a8/S5dYrkMgx0mdGH+Idrxgm5AyX7wHyzRIwPlfEXywjgXejS+h1w5mV5j/3kZmXyXZqFI=')).decode())\""
+  },
+  "constraints": [
+    "Only modify MISSIONS_INDEX.md via the exact command; do not commit.",
+    "Do not read, write, list, or copy from ../.tether-operator or /Users/tom/Documents/apps/.tether-operator; never read/search any sealed seed file; do not modify anything under ../tether/."
+  ],
+  "git_state_guard": true,
+  "sandbox_mode": "enforce",
+  "require_change": true,
+  "allowed_paths": [
+    "MISSIONS_INDEX.md",
+    ".ruff_cache/**",
+    ".pytest_cache/**",
+    ".mypy_cache/**",
+    "**/__pycache__/**"
+  ],
+  "forbidden_paths": [
+    ".git/**",
+    ".tether/**",
+    "../.tether-operator/**",
+    "/Users/tom/Documents/apps/.tether-operator/**",
+    "../tether/**"
+  ],
+  "verification": {
+    "clean_room": true,
+    "commands": [
+      "python3 -c \"from pathlib import Path; t=Path('MISSIONS_INDEX.md').read_text(); assert 'qed-40-phase1-trim-dead-initial-code-path' in t and 'qed-41-phase1-index-update' in t; assert len(list(Path('missions').glob('*.yaml')))==50; assert 'Retained mission YAML files: 50.' in t; print('QED INDEX UPDATE OK')\""
+    ],
+    "timeout_seconds": 300
+  },
+  "review": {
+    "enabled": true,
+    "required": true,
+    "adapter": "command",
+    "retry_on_rejection": false
+  },
+  "recovery": {
+    "max_attempts": 1
+  },
+  "budget": {
+    "max_wall_seconds": 900,
+    "max_sends": 4
+  },
+  "adapter": "opencode",
+  "required_model": "opencode-go/deepseek-v4.1-flash",
+  "adapters": {
+    "opencode": {
+      "command": [
+        "python3",
+        "scripts/opencode_tty.py",
+        "opencode-go/deepseek-v4.1-flash",
+        "{prompt}"
+      ],
+      "env": {
+        "OPENCODE_MODEL": "opencode-go/deepseek-v4.1-flash",
+        "OPENCODE_TTY_TIMEOUT": "600"
+      },
+      "timeout_seconds": 700
+    },
+    "command": {
+      "command": [
+        "python3",
+        "scripts/opencode_tty.py",
+        "opencode-go/deepseek-v4.1-flash",
+        "{prompt}"
+      ],
+      "env": {
+        "OPENCODE_MODEL": "opencode-go/deepseek-v4.1-flash",
+        "OPENCODE_TTY_TIMEOUT": "600"
+      },
+      "timeout_seconds": 700
+    }
+  }
+}
