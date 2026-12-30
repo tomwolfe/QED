@@ -1,7 +1,7 @@
 {
   "mission": {
     "name": "qed-41-phase1-index-update",
-    "goal": "Update QED mission index to include qed-40 and qed-41 and count all retained YAMLs. Deterministic single command; do not commit.\n\n    python3 -c \"import base64,zlib; exec(zlib.decompress(base64.b64decode('eJx9UcFOwzAMvfcrfHMCTQGJwwTqAYkdJmADdgEJiYXFHZHaNCSeAG37d9KWwQEJX+zE9rOfX1aFtgGv+bW2L2Ab3waG2/TMfNk5gTeT+Xwym86fJ9PL8UPRGJTnwKUvAmnzzPTBgtyyNdatSlxzpUYos8rWFMuYwMiIAaexMdrWRZTFqm5fBB4Un7qpUcqMS05ovtZLEnhPrK0jA98N8Hhxcw094BmcjgrMofq/aFOTE30sd0W3TBvA6YbAOhD4RkadHiv/qiOdKA62USYxUdZZtrpWiQqp7iCYD7Un+1rrDH2otTeaCeVZBslslbZZbDr43QLBtdxN4SHZWc8tpjFe4JNDeVglt4V9C6Rwf5mj4a8/S5dYrkMgx0mdGH+Idrxgm5AyX7wHyzRIwPlfEXywjgXejS+h1w5mV5j/3kZmXyXZqFI=')).decode())\""
+    "goal": "Regenerate QED MISSIONS_INDEX.md from every retained missions/*.yaml so the index is complete and internally consistent (including qed-38, qed-40, qed-41). Deterministic single command; do not commit.\n\n    python3 -c \"import base64,zlib; exec(zlib.decompress(base64.b64decode('eJx1Uk1PwzAMvfdXWOKQFtbCESHtwMcOFWwDdgEBYlnjrkFpEiWpADH+O262lQtUrdK82O/Zz0lqZ1qwPDRKrkC21rgAt7RNaqnQjz3tUaQ9krJWei+N9iwr1sqsUnZYfPJWsSxLlNQU/cQO4G5yBdNtIJRa4AcbMXovO+dQB6iU8Z1D2HOBVZ2H0CBUuwjLvd8fQ6wCOCU4DJxEREFki86i8yhQECzMQDaCmlOCAB4CtjYQwLWARvpgnKy4Gngfz6c3W3Kie0fiF6iQWoVAdIghlsRb1L3IbcM9wsk+O69M17fCLaSk31UUsvokUVDIfYCGqzorYt81u9/V/Yf0GXwp1Gn8z763CWwzuLeJg6DlgnvpYdMf5nk+fOwlqY0DC3Ln01kC9MRRFNxaqj2tiW/5ZQtPfnwviWu59+qYUE0NRvRf70k1S7bTn5aLRTmfLV7L2dXkoWgFXYN3JwO+BvwIKXvWrHgzUqexgOyoB0aoKyOkXo9ZF+r8lMisk5qi+2sSiWB+zUa/NmTJD4Lz3yk=')).decode())\""
   },
   "constraints": [
     "Only modify MISSIONS_INDEX.md via the exact command; do not commit.",
@@ -27,7 +27,7 @@
   "verification": {
     "clean_room": true,
     "commands": [
-      "python3 -c \"from pathlib import Path; t=Path('MISSIONS_INDEX.md').read_text(); assert 'qed-40-phase1-trim-dead-initial-code-path' in t and 'qed-41-phase1-index-update' in t; assert len(list(Path('missions').glob('*.yaml')))==50; assert 'Retained mission YAML files: 50.' in t; print('QED INDEX UPDATE OK')\""
+      "python3 -c \"from pathlib import Path; t=Path('MISSIONS_INDEX.md').read_text(); files=sorted(Path('missions').glob('*.yaml')); assert len(files)==50; assert 'Retained mission YAML files: 50.' in t; assert all(f'`{p.stem}`' in t for p in files); assert 'qed-38-phase3-index-update' in t and 'qed-40-phase1-trim-dead-initial-code-path' in t and 'qed-41-phase1-index-update' in t; print('QED INDEX UPDATE OK')\""
     ],
     "timeout_seconds": 300
   },
