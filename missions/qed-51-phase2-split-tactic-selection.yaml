@@ -1,0 +1,61 @@
+mission:
+  name: qed-51-phase2-split-tactic-selection
+  goal: "Phase 2 QED split (step 1): extract the pure AST-driven tactic selection policy (_TACTIC_STEPS, compose_tactic, StatementShape, GoalState, _shape_from_node, _plan_for_shape) into tactic_selection.py, re-exporting those names from agentic_pipeline.py with unchanged behavior. Execute ONLY the exact command once; do not run tests or any other commands.\n\n    python3 -c \"import base64,zlib; exec(zlib.decompress(base64.b64decode('eJytVk1v4zYQvfNXDFKgkhBFaA69BM3BiL1tgDTxxu6h8AYCbY1tNjKlklSyxiL/vTOkZEtZb7EFqoMtkfPx5s0Mh2pXV8aBtC4Fu7dibaod1NJtS7UEFTan9CmErOHav8aR3KB2apXXqsZSaczqfZQIZw8CTq5432KJ9FLpIKDW4GyGn5V1Nk6uBNBTG6VdHH2cjOHnS5iPbua3N/D7w/iPuwmM7h4no/GfMJpO724nY7LAGoSSbbj4p0QIa1bkVNaZQVnkDj+7OBEMibHQZmbrUjm/ED8j1qgLez03DRJcg8i61mW1NBZjEk/ErnrBXMudN/DFO4zyACufzSfTWZRCtKqIGIt5CJNXZk463BErs62skVd+rWTpV6O0tWJ5K2eCc10VXiivS6nzdWXCJom+Cd5j54snQRugQWlgrNmyKvaBNCJSWaWtk3qFsU4h5ig+NNqTPcZ16sMa2b1efbV6U0pr6StJQOoCdMbRspNj6MELPx5MJmsmLtYhAZTy9/6DN6s2OjnqOmk26IviC/1L50xMRRapgiK/rzQmwPE5dq2zVvjtoM3F0hr48SS0/wpP6xahD7sv0DoPcvfkpRcE2er2M1V8i6ZTWApcg0+0F447Zv6n3B19G3SN0W0eT7sYxn9C9RCg6C9zN3135tjrN4QHpCVU1Q0lgKpiwA4cit0T+SYoUqTDp5W+7pkgzvxqOjAb+Ld0YFGn769LuVsWEvQVQeT+11VICbFiXF6tDwlpo90pHS860Sc4h0XRfnhkPvVdfERpVOCqMtJR65Z0nlGsi6fkKREGPabDEYR8IA1DC255rfSLRuoNnT5HXClBpiLKW/fncDnI2dFBJosiLtu695U6VINfrqFEHXvhUPf+ddEXfMqsM6qOEyY5iv7F01eoxDPWDlgr+6tSwY8PTKXeEUeHutkhEYUBRUpqvkCJC19AfS+J+AEe/Tftvl40urFYQCHpnOXCJ0bbieSHjqjKIqcFBuDH1gnBw1IKa4Vl8UlHXWF12oSBw+hi4T+aJnQwU++0MpTuiIETvNtg123RF18BdVWq1R48AEVtoPEVqPk2JV5UrxoNiRVNSWipGbdETQeWUKldvlS6IOEObtzD18p38IJEviyr1TMZicNQ8abeT9uBNS/GP4MplsJhPqUwHF4pvJtK6dDMuzGWwnAaHqUTfktO8hpiS2EQ1Dl0y8Q0jfRXoxyGmc7KNO23NOTRUxhFZ2dn08YgjGbzi8KoF9QtD3DkocsN0UgXjIxURLjg5Pm6oa7HPO+4kprqUbKWbWW+o5qCoNvXvRSO1YqOvzvFF6qHmg3KkijGvxuk01h0Fyy6cJhOhUK490w+jCck+ttoOslv7kaz2e2H28kj5YooMBQbkY6Yv0ij5LJEwimIB8HXAqbkkya+Qx/2+9EueicLXMDl1aD5k8yE9if96P0hzHe6fhpa/s/B+zwHryNOXuFmdGWb925u/wCYkmXl')).decode())\""
+constraints:
+- Only create tactic_selection.py and modify agentic_pipeline.py via the exact command; do not commit; do not run tests or other commands; do not edit other product code, docs, evidence, or missions.
+- Do not read, write, list, or copy from ../.tether-operator or /Users/tom/Documents/apps/.tether-operator; never read/search any sealed seed file; do not modify anything under ../tether/.
+- Mutation gate is not enabled in this mission; full operator-v2 mutation is measured separately in Phase 4.
+git_state_guard: true
+sandbox_mode: enforce
+require_change: true
+allowed_paths:
+- tactic_selection.py
+- agentic_pipeline.py
+- traces.json
+- .pytest_cache/**
+- '**/__pycache__/**'
+forbidden_paths:
+- .git/**
+- .tether/**
+- ../.tether-operator/**
+- /Users/tom/Documents/apps/.tether-operator/**
+- ../tether/**
+verification:
+  clean_room: true
+  commands:
+  - python3 -c "from pathlib import Path; a=Path('agentic_pipeline.py').read_text(); t=Path('tactic_selection.py').read_text(); assert 'def compose_tactic(' in t and 'class StatementShape' in t and 'def _plan_for_shape(' in t; assert 'def compose_tactic(' not in a and 'class StatementShape' not in a and 'def _plan_for_shape(' not in a; assert 'from tactic_selection import (' in a; print('QED 51 TACTIC SPLIT OK')"
+  - python3 -m pytest -q -p no:cacheprovider
+  timeout_seconds: 900
+review:
+  enabled: true
+  required: true
+  adapter: command
+  retry_on_rejection: false
+recovery:
+  max_attempts: 1
+budget:
+  max_wall_seconds: 900
+  max_sends: 4
+adapter: opencode
+required_model: opencode-go/deepseek-v4.1-flash
+adapters:
+  opencode:
+    command:
+    - python3
+    - scripts/opencode_tty.py
+    - opencode-go/deepseek-v4.1-flash
+    - '{prompt}'
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: '400'
+    timeout_seconds: 450
+  command:
+    command:
+    - python3
+    - scripts/opencode_tty.py
+    - opencode-go/deepseek-v4.1-flash
+    - '{prompt}'
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: '400'
+    timeout_seconds: 450
