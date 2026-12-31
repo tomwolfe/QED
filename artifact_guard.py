@@ -43,11 +43,6 @@ from typing import Dict, Iterable, Iterator, List, NamedTuple, Optional
 #: successful proof (``LeanAgenticPipeline.ARTIFACT_FILE``).
 ARTIFACT_NAME = "output.lean"
 
-#: The audit trail the same run writes.  It is gitignored, so it cannot dirty
-#: the tree; it is named here only to document the pair of artefacts.
-TRACE_NAME = "traces.json"
-
-
 class Snapshot(NamedTuple):
     """What a guarded path looked like before the guarded block ran.
 

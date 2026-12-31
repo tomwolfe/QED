@@ -7,12 +7,10 @@ Converts constrained mathematical statements into verified Lean 4 code using ite
 import re
 import sys
 import os
-import json
 import hashlib
 import subprocess
 import tempfile
 from fractions import Fraction
-from pathlib import Path
 from typing import List, Optional, Tuple, Dict, Any
 from parser import (
     parse_statement_strict,
