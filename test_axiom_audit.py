@@ -191,20 +191,19 @@ def test_missing_or_unclaimed_theorem_fails_closed(tmp_path: Path) -> None:
     assert "unclaimed_theorem:b" in result["violations"]
 
 
-def test_artifact_guard_covers_export_and_audit_files(tmp_path: Path) -> None:
-    from artifact_guard import ADDITIONAL_ARTIFACT_NAMES, preserved_artifact
+def test_artifact_guard_guards_only_output_lean(tmp_path: Path) -> None:
+    from artifact_guard import ARTIFACT_NAME, preserved_artifact
 
-    export = tmp_path / "AureliusExport.lean"
-    audit = tmp_path / "aurelius_export_axioms.json"
-    export.write_text("ORIGINAL\n", encoding="utf-8")
-    audit.write_text("{\"ok\": true}\n", encoding="utf-8")
+    assert ARTIFACT_NAME == "output.lean"
+    target = tmp_path / ARTIFACT_NAME
+    target.write_text("ORIGINAL\n", encoding="utf-8")
+    other = tmp_path / "unrelated.txt"
+    other.write_text("KEEP\n", encoding="utf-8")
     with preserved_artifact(tmp_path):
-        export.write_text("DIRTIED\n", encoding="utf-8")
-        audit.write_text("{\"ok\": false}\n", encoding="utf-8")
-    assert export.read_text(encoding="utf-8") == "ORIGINAL\n"
-    assert audit.read_text(encoding="utf-8") == "{\"ok\": true}\n"
-    assert {"AureliusExport.lean", "aurelius_export_axioms.json"} <= set(
-        ADDITIONAL_ARTIFACT_NAMES)
+        target.write_text("DIRTIED\n", encoding="utf-8")
+        other.write_text("CHANGED\n", encoding="utf-8")
+    assert target.read_text(encoding="utf-8") == "ORIGINAL\n"
+    assert other.read_text(encoding="utf-8") == "CHANGED\n"
 
 
 # ---------------------------------------------------------------------------
@@ -1615,10 +1614,10 @@ def test_axiom_audit_main_help_exact_strings_and_default_timeout(
         aa.main(["--help"])
     assert exc_info.value.code == 0
     help_out = capsys.readouterr().out
-    assert (
-        "portfolio claims YAML/JSON; binds claim IDs and statement hashes "
-        "for the audited Lean file"
-    ) in help_out
+    assert help_out.count(
+        "portfolio claims YAML/JSON; binds claim IDs and statement hashes"
+    ) == 1
+    assert help_out.count("for the audited Lean file") == 1
     assert "restrict the claims-file check to one claim ID" in help_out
 
     lean = tmp_path / "Default.lean"

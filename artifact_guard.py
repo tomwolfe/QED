@@ -43,14 +43,6 @@ from typing import Dict, Iterable, Iterator, List, NamedTuple, Optional
 #: successful proof (``LeanAgenticPipeline.ARTIFACT_FILE``).
 ARTIFACT_NAME = "output.lean"
 
-#: Generated export and audit artefacts.  The export is regenerated from
-#: a domain export source and its audit JSON is emitted by the standalone
-#: export checker; both are guarded so verification runs cannot leave the
-#: repository dirty.
-EXPORT_ARTIFACT_NAME = "AureliusExport.lean"
-AUDIT_ARTIFACT_NAME = "aurelius_export_axioms.json"
-ADDITIONAL_ARTIFACT_NAMES = (EXPORT_ARTIFACT_NAME, AUDIT_ARTIFACT_NAME)
-
 #: The audit trail the same run writes.  It is gitignored, so it cannot dirty
 #: the tree; it is named here only to document the pair of artefacts.
 TRACE_NAME = "traces.json"
@@ -97,7 +89,7 @@ def artifact_paths(root: Optional[Path] = None) -> List[Path]:
             resolved = directory.resolve()
         except OSError:  # pragma: no cover - an unreadable directory
             continue
-        for name in (ARTIFACT_NAME, *ADDITIONAL_ARTIFACT_NAMES):
+        for name in (ARTIFACT_NAME,):
             path = resolved / name
             if path not in paths:
                 paths.append(path)
