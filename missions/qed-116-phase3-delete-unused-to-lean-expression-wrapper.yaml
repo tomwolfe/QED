@@ -1,0 +1,61 @@
+mission:
+  name: qed-116-phase3-delete-unused-to-lean-expression-wrapper
+  goal: "Phase 3 QED ablation deletion: delete the test-only compatibility wrapper to_lean_expression from agentic_pipeline.py and its five wrapper-specific tests from test_pipeline.py (keeping parser/canonical rendering and generated-theorem tests), with no shipped behavior change. Execute ONLY the exact command once.\n\n    python3 -c \"import base64,zlib; exec(zlib.decompress(base64.b64decode('eJytUk1rwkAQvedXDHhIQmuolx4EC0JykIpaEUppZdkmoy5NdpfdEeO/7yRBq4K37mnfzjDzPlZV1jgCf/TBxpkKrKRdqb5Bde8LhoG0MGpvUSi3qEnlwiqLpdKY2GMYB/TXQOjppuq5KG3iUBaCsKYoDtQGwgI3QEaUKLXA2jr0XhkdhaANgdLghwHwsU5pisK3LIXB4BnG02U2Tj9gvFhMJ1nK45smpp9grSh64nUkmfgIfKJ0gXV0d1EcoC4uG3vQ/7/zpXuwkjmbBdaUKj8m4SO03DpH/OewRWt44DszGa7Z6OTgFGFnk2djm0669u6kj64FNr7TDjuZjuchG7cVlfxBLzhNpqA4GWeKfU6+MaJ9iWLov8DMaByeDbkzmaNHJwmLBhmHlVC+LTAjwoo/Rov2Hp04OEN4OfusvZN0qZ5O8ulKPrH+m/BTjh7el5x9tmQwzVaT+Qzmr8z8F9Sa4uA=')).decode())\""
+constraints:
+- Only modify agentic_pipeline.py and test_pipeline.py via the exact command; do not commit; do not run tests or other commands; do not edit other product code, docs, evidence, or missions.
+- Do not read, write, list, or copy from ../.tether-operator or /Users/tom/Documents/apps/.tether-operator; never read/search any sealed seed file; do not modify anything under ../tether/.
+- Mutation gate is not enabled in this mission; full operator-v2 mutation is measured separately in Phase 4.
+git_state_guard: true
+sandbox_mode: enforce
+require_change: true
+allowed_paths:
+- agentic_pipeline.py
+- test_pipeline.py
+- traces.json
+- .pytest_cache/**
+- '**/__pycache__/**'
+forbidden_paths:
+- .git/**
+- .tether/**
+- ../.tether-operator/**
+- /Users/tom/Documents/apps/.tether-operator/**
+- ../tether/**
+verification:
+  clean_room: true
+  commands:
+  - python3 -c "from pathlib import Path; a=Path('agentic_pipeline.py').read_text(); t=Path('test_pipeline.py').read_text(); assert 'def to_lean_expression(' not in a and 'to_lean_expression' not in t; assert 'def test_the_generated_theorem_is_the_statement_the_user_wrote' in t; print('QED 116 WRAPPER DELETION OK')"
+  - python3 -m pytest -q -p no:cacheprovider
+  timeout_seconds: 900
+review:
+  enabled: true
+  required: true
+  adapter: command
+  retry_on_rejection: false
+recovery:
+  max_attempts: 1
+budget:
+  max_wall_seconds: 900
+  max_sends: 4
+adapter: opencode
+required_model: opencode-go/deepseek-v4.1-flash
+adapters:
+  opencode:
+    command:
+    - python3
+    - scripts/opencode_tty.py
+    - opencode-go/deepseek-v4.1-flash
+    - '{prompt}'
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: '400'
+    timeout_seconds: 450
+  command:
+    command:
+    - python3
+    - scripts/opencode_tty.py
+    - opencode-go/deepseek-v4.1-flash
+    - '{prompt}'
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: '400'
+    timeout_seconds: 450
