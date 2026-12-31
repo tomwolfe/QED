@@ -46,6 +46,7 @@ from parser import (
     ODE,
     Neg,
     Num,
+    SHAPE_CLASSIFIERS,
 )
 
 from claim_binding import (
@@ -472,57 +473,15 @@ class GoalState:
     expected_type: str = ''
 
 
-def _is_positivity_claim(node: Optional[ASTNode]) -> bool:
-    """A comparison of a product or a ratio against zero.
-
-    ``k * x > 0`` is a claim about the SIGNS OF THE FACTORS, which is what
-    ``positivity`` discharges.  A bare ``x > 0`` is not: there the
-    non-negativity would be the conclusion itself.
-    """
-    if not isinstance(node, (Lt, Le, Gt, Ge)):
-        return False
-    for side, other in ((node.left, node.right), (node.right, node.left)):
-        if isinstance(side, Num) and side.value == 0:
-            return contains_op(other, '*') or contains_op(other, '/')
-    return False
-
-
 def _shape_from_node(node: Optional[ASTNode]) -> StatementShape:
-    """Read the policy's facts about *node* off its AST."""
+    """Read the policy's facts about *node* through the single parser table."""
     shape = StatementShape(node=node)
     if node is None:
         return shape
-    if isinstance(node, ODE):
-        # An ODE node carries its right-hand side separately from the
-        # differentiated state; its arithmetic shape is read off the RHS.
-        shape.free_vars = extract_free_variables(node.rhs)
-        shape.is_derivative = True
-        shape.has_division = contains_op(node.rhs, '/')
-        shape.has_field_division = has_rational_structure(node.rhs)
-        shape.has_power = has_polynomial_structure(node.rhs)
-        shape.has_numeral = has_numeric_literal(node.rhs)
-        shape.has_numeric_ops = has_numeric_ops(node.rhs)
-        return shape
-    shape.free_vars = extract_free_variables(node)
-    shape.is_derivative = is_derivative(node)
-    shape.has_division = contains_op(node, '/')
-    shape.has_field_division = has_rational_structure(node)
-    shape.has_power = has_polynomial_structure(node)
-    shape.has_numeral = has_numeric_literal(node)
-    shape.has_numeric_ops = has_numeric_ops(node)
-    shape.is_inequality = is_inequality(node)
-    shape.is_strict = isinstance(node, (Lt, Gt))
-    shape.is_identity = isinstance(node, Eq) and _is_identity(node)
-    shape.is_closed_numeric = (
-        isinstance(node, Eq)
-        and not shape.free_vars
-        and _is_numeric_only(node.left)
-        and _is_numeric_only(node.right)
-    )
-    shape.is_positivity_claim = _is_positivity_claim(node)
-    shape.is_metzler_positivity = is_positivity(node)
-    shape.is_step_conservation = is_discrete_step_conservation(node)
-    shape.is_boundary_flow = is_nonneg_product(node)
+    subject = node.rhs if isinstance(node, ODE) else node
+    shape.free_vars = extract_free_variables(subject)
+    for field_name, classifier in SHAPE_CLASSIFIERS:
+        setattr(shape, field_name, bool(classifier(node)))
     return shape
 
 

@@ -1631,3 +1631,41 @@ if __name__ == '__main__':
         print(f"  Relation: {result['relation']}")
         print(f"  Normalized: {result['normalized']}")
         print()
+
+def _is_positivity_claim(node: Optional[ASTNode]) -> bool:
+    """A comparison of a product or a ratio against zero."""
+    if not isinstance(node, (Lt, Le, Gt, Ge)):
+        return False
+    for side, other in ((node.left, node.right), (node.right, node.left)):
+        if isinstance(side, Num) and side.value == 0:
+            return contains_op(other, '*') or contains_op(other, '/')
+    return False
+
+
+def _shape_subject(node: ASTNode) -> ASTNode:
+    return node.rhs if isinstance(node, ODE) else node
+
+
+SHAPE_CLASSIFIERS = (
+    ("is_derivative", lambda n: isinstance(n, ODE) or is_derivative(n)),
+    ("has_division", lambda n: contains_op(_shape_subject(n), '/')),
+    ("has_field_division", lambda n: has_rational_structure(_shape_subject(n))),
+    ("has_power", lambda n: has_polynomial_structure(_shape_subject(n))),
+    ("has_numeral", lambda n: has_numeric_literal(_shape_subject(n))),
+    ("has_numeric_ops", lambda n: has_numeric_ops(_shape_subject(n))),
+    ("is_inequality", lambda n: not isinstance(n, ODE) and is_inequality(n)),
+    ("is_strict", lambda n: not isinstance(n, ODE) and isinstance(n, (Lt, Gt))),
+    ("is_identity", lambda n: not isinstance(n, ODE) and isinstance(n, Eq)
+        and _is_identity(n)),
+    ("is_closed_numeric", lambda n: not isinstance(n, ODE)
+        and isinstance(n, Eq) and not extract_free_variables(n)
+        and _is_numeric_only(n.left) and _is_numeric_only(n.right)),
+    ("is_positivity_claim", lambda n: not isinstance(n, ODE)
+        and _is_positivity_claim(n)),
+    ("is_metzler_positivity", lambda n: not isinstance(n, ODE)
+        and is_positivity(n)),
+    ("is_step_conservation", lambda n: not isinstance(n, ODE)
+        and is_discrete_step_conservation(n)),
+    ("is_boundary_flow", lambda n: not isinstance(n, ODE)
+        and is_nonneg_product(n)),
+)
