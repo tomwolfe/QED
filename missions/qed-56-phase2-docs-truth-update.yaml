@@ -1,0 +1,61 @@
+mission:
+  name: qed-56-phase2-docs-truth-update
+  goal: "Phase 2 QED docs truth update: update README.md and IMPLEMENTATION_SUMMARY.md file-structure maps to list the new core owners (tactic_selection.py, lean_invocation.py, lean_audit.py) and the narrowed agentic_pipeline.py role, and refresh MISSIONS_INDEX.md for this mission. Execute ONLY the exact command once.\n\n    python3 -c \"import base64,zlib; exec(zlib.decompress(base64.b64decode('eJzlVl+PGjcQf99PMRIPhhaW9qF5SNQHEqiKetxdj4uUUy8iPu8Abr32yjYHNBepHyKP+XT5JBl7l2WBk5omeesKxGLP/Obfb8aWeWGsB7d1ydyaHArul0regSzXL+lvYuHn+NJmV6PBcDJK84x1noGrl8eTy7PRZHR+PbgeX5zPpi8nk8HVTRRLbBCzqUWezTxufDtohjXXXEvkHJjnwksxc6iQXoxOiy0DqYEguM6AKeR6JvW9Eby57ZrbfJVJv995mgA9hZXat9nvoyH89ASGFy+mMDgLsdzAy8vh4Ho0JEeDIKUhxY307R86iVHZLETOGPv4/sPH9//QB/gCdfCxkAUqqZEsQfW0YMLJ5m4nZFBhTuLR2WSPUXDr0DY0908Lpt5K4WEwva7kYmyCa6Ol4KoMBW0Djm+kyeu4j+B+4VL1hDIOM/BLNBbzUgEsxgJHvQaaUFzmszupM6kXh3gtGCJt2xgPZNIJc492Gx10FGUMFpbcLUm16aD1ck6lnS1W3GYHmBSv5oVbGt+36Dy5B95y8Rd5a1eU6BxrbZdQIRKN668qirFiSYaqGILnZAcW5Lz74gp1T8vTBbfkBQXD7xQ2gB9h+B74ckXhE2wvs/IedSUMtTAURkmxbcCdNkTDz7EziuLK4IykQJi8kAptv7BGILXMXu0Y8FEqNQGjQCiUVDGFkVC9ilBLVAVa938lKHfECA/l8Iizq5qAYdwVigtsx70uRCp34UcakenaSo/lKLSuHD3uM1l+zPC19EsIJFRKBo0TGv07z1vwK+UBdQgSxco6oiNk6ESAK3XqZvxSN7+qET/DwbLo/6UJv2EDftPmO268/qPtdsQ9Vx5/SXnSHnLPldxzkXuuyT1H3JuTo1GJ0DFrlwd8Lp0jZx3rpAtl7trsu3TLc8U6RF6zDuJ/zNkDvHm7SR212bs3QH92Sn1a1TzHuGrREw8olrnUNC8rGXhgMDcWNsHt6MHrpLQ8GU+ndKeYzsbnw9GreKVoehxPbdaCcLRPKqyxznBzq281K3dfrKwNxAhTJlT4wLKDQq0cjR5Jb5TAW+ZAVAqHLpaJ4QSwiyGtTUxXoQiYRUJmpgbvwpzmW6icp7QUnhYCL8kYjZJ4YOzQbwaTs8rEGm1gs0LKf23BEyiiDzMSKJc6mKp0e8KsQni8iOC51DKXf+8HVWCfCreabbrPypxd7Spx6sJTeKtQt+N7511Di2q8y/JDvPvRz3PuKHcPe5Fer1d/aRW+B0Y/6Z9G6nZgS6daSTrJ6cWsH+sMF7+xLux96CSfAHaOvX4=')).decode())\""
+constraints:
+- Only modify README.md, IMPLEMENTATION_SUMMARY.md, and MISSIONS_INDEX.md via the exact command; do not commit; do not run extra commands; do not edit product code, tests, evidence, or missions.
+- Do not read, write, list, or copy from ../.tether-operator or /Users/tom/Documents/apps/.tether-operator; never read/search any sealed seed file; do not modify anything under ../tether/.
+- 'Mutation gate is not applicable: documentation/metadata only; no Python source is modified.'
+git_state_guard: true
+sandbox_mode: enforce
+require_change: true
+allowed_paths:
+- README.md
+- IMPLEMENTATION_SUMMARY.md
+- MISSIONS_INDEX.md
+- .pytest_cache/**
+- '**/__pycache__/**'
+forbidden_paths:
+- .git/**
+- .tether/**
+- ../.tether-operator/**
+- /Users/tom/Documents/apps/.tether-operator/**
+- ../tether/**
+verification:
+  clean_room: true
+  commands:
+  - 'python3 -c "from pathlib import Path; r=Path(''README.md'').read_text(); s=Path(''IMPLEMENTATION_SUMMARY.md'').read_text(); assert ''tactic_selection.py'' in r and ''lean_invocation.py'' in r and ''lean_audit.py'' in r; assert ''tactic_selection.py'' in s and ''lean_invocation.py'' in s and ''lean_audit.py'' in s; idx=Path(''MISSIONS_INDEX.md'').read_text(); files=sorted(Path(''missions'').glob(''*.yaml'')); assert f''Retained mission YAML files: {len(files)}.'' in idx; assert all(''`''+p.stem+''`'' in idx for p in files); print(''QED 56 DOCS VERIFY OK'')"'
+  - python3 -m pytest -q -p no:cacheprovider test_semantic_closure.py test_tether_invariants.py
+  timeout_seconds: 300
+review:
+  enabled: true
+  required: true
+  adapter: command
+  retry_on_rejection: false
+recovery:
+  max_attempts: 1
+budget:
+  max_wall_seconds: 900
+  max_sends: 4
+adapter: opencode
+required_model: opencode-go/deepseek-v4.1-flash
+adapters:
+  opencode:
+    command:
+    - python3
+    - scripts/opencode_tty.py
+    - opencode-go/deepseek-v4.1-flash
+    - '{prompt}'
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: '400'
+    timeout_seconds: 450
+  command:
+    command:
+    - python3
+    - scripts/opencode_tty.py
+    - opencode-go/deepseek-v4.1-flash
+    - '{prompt}'
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: '400'
+    timeout_seconds: 450
