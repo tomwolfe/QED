@@ -4,7 +4,7 @@ Current closure final missions plus this pass's current final mission files are 
 Superseded redo missions, failed attempts, and historical mission YAML files were deleted
 to meet the amended mission-count cap and minimize tracked complexity.
 
-Retained mission YAML files: 25.
+Retained mission YAML files: 27.
 
 | Mission | Path | Basis |
 |---|---|---|
@@ -33,3 +33,5 @@ Retained mission YAML files: 25.
 | `qed-54b-phase2-split-invocation-audit-redo` | `missions/qed-54b-phase2-split-invocation-audit-redo.yaml` | retained final mission |
 | `qed-55-phase2-core-scope-update` | `missions/qed-55-phase2-core-scope-update.yaml` | retained final mission |
 | `qed-56-phase2-docs-truth-update` | `missions/qed-56-phase2-docs-truth-update.yaml` | retained final mission |
+| `qed-57b-phase3-dead-code-cleanup-redo` | `missions/qed-57b-phase3-dead-code-cleanup-redo.yaml` | retained final mission |
+| `qed-58-phase3-index-update` | `missions/qed-58-phase3-index-update.yaml` | retained final mission |
