@@ -4,7 +4,7 @@ Current closure missions plus the current pass mission files are retained.
 Superseded redo missions, failed attempts, and historical mission YAML files
 were deleted to meet the amended Phase 0 mission-count cap (reduced by at least half).
 
-Retained mission YAML files: 50.
+Retained mission YAML files: 52.
 
 | Mission | Path | Basis |
 |---|---|---|
@@ -57,4 +57,6 @@ Retained mission YAML files: 50.
 | `qed-39-phase1-delete-quarantine` | `missions/qed-39-phase1-delete-quarantine.yaml` | current pass mission file |
 | `qed-40-phase1-trim-dead-initial-code-path` | `missions/qed-40-phase1-trim-dead-initial-code-path.yaml` | current pass mission file |
 | `qed-41-phase1-index-update` | `missions/qed-41-phase1-index-update.yaml` | current pass mission file |
+| `qed-42-phase2-fix-lakefile-deleted-targets` | `missions/qed-42-phase2-fix-lakefile-deleted-targets.yaml` | current pass mission file |
+| `qed-44-cleanup-failed-mission-index` | `missions/qed-44-cleanup-failed-mission-index.yaml` | current pass mission file |
 | `two-repo-04c-remove-sibling-refs-qed` | `missions/two-repo-04c-remove-sibling-refs-qed.yaml` | current pass mission file |
