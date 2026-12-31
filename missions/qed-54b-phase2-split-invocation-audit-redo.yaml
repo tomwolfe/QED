@@ -1,0 +1,63 @@
+mission:
+  name: qed-54b-phase2-split-invocation-audit-redo
+  goal: "Phase 2 QED split redo (steps 2-3): extract isolated Lean invocation methods/constants into lean_invocation.py and isolated audit/axiom-report helpers/methods into lean_audit.py, mix them into LeanAgenticPipeline, preserve all re-exports including _output_line_for_match, _ANSI_ESCAPE_RE, ALLOWED_AXIOMS and _validate_clean_axiom_report, and delete the failed precursor mission YAML. Execute ONLY the exact command once; do not run tests or any other commands.\n\n    python3 -c \"import base64,zlib; exec(zlib.decompress(base64.b64decode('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')).decode())\""
+constraints:
+- Only create lean_invocation.py and lean_audit.py, modify agentic_pipeline.py, and delete missions/qed-54-phase2-split-invocation-audit.yaml via the exact command; do not commit; do not run tests or other commands; do not edit other product code, docs, evidence, or missions.
+- Do not read, write, list, or copy from ../.tether-operator or /Users/tom/Documents/apps/.tether-operator; never read/search any sealed seed file; do not modify anything under ../tether/.
+- Mutation gate is not enabled in this mission; full operator-v2 mutation is measured separately in Phase 4.
+git_state_guard: true
+sandbox_mode: enforce
+require_change: true
+allowed_paths:
+- lean_invocation.py
+- lean_audit.py
+- agentic_pipeline.py
+- missions/qed-54-phase2-split-invocation-audit.yaml
+- traces.json
+- .pytest_cache/**
+- '**/__pycache__/**'
+forbidden_paths:
+- .git/**
+- .tether/**
+- ../.tether-operator/**
+- /Users/tom/Documents/apps/.tether-operator/**
+- ../tether/**
+verification:
+  clean_room: true
+  commands:
+  - python3 -c "from pathlib import Path; a=Path('agentic_pipeline.py').read_text(); i=Path('lean_invocation.py').read_text(); u=Path('lean_audit.py').read_text(); assert 'class LeanInvocationMixin:' in i and 'def _verified_axiom_report(' in i and 'class LeanAuditMixin:' in u and 'def check_for_sorry(' in u and 'def write_artifact(' in u; assert 'def _verified_axiom_report(' not in a and 'def check_for_sorry(' not in a and 'class LeanAgenticPipeline(LeanInvocationMixin, LeanAuditMixin):' in a; assert '_output_line_for_match' in a and '_ANSI_ESCAPE_RE' in a; assert not Path('missions/qed-54-phase2-split-invocation-audit.yaml').exists(); print('QED 54b SPLIT OK')"
+  - python3 -m pytest -q -p no:cacheprovider
+  timeout_seconds: 900
+review:
+  enabled: true
+  required: true
+  adapter: command
+  retry_on_rejection: false
+recovery:
+  max_attempts: 1
+budget:
+  max_wall_seconds: 900
+  max_sends: 4
+adapter: opencode
+required_model: opencode-go/deepseek-v4.1-flash
+adapters:
+  opencode:
+    command:
+    - python3
+    - scripts/opencode_tty.py
+    - opencode-go/deepseek-v4.1-flash
+    - '{prompt}'
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: '400'
+    timeout_seconds: 450
+  command:
+    command:
+    - python3
+    - scripts/opencode_tty.py
+    - opencode-go/deepseek-v4.1-flash
+    - '{prompt}'
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: '400'
+    timeout_seconds: 450
