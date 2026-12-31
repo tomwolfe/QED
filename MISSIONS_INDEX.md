@@ -4,7 +4,7 @@ Current closure final missions plus this pass's current final mission files are 
 Superseded redo missions, failed attempts, and historical mission YAML files were deleted
 to meet the amended mission-count cap and minimize tracked complexity.
 
-Retained mission YAML files: 14.
+Retained mission YAML files: 17.
 
 | Mission | Path | Basis |
 |---|---|---|
@@ -22,3 +22,6 @@ Retained mission YAML files: 14.
 | `qed-42-phase2-fix-lakefile-deleted-targets` | `missions/qed-42-phase2-fix-lakefile-deleted-targets.yaml` | retained final mission |
 | `qed-44-cleanup-failed-mission-index` | `missions/qed-44-cleanup-failed-mission-index.yaml` | retained final mission |
 | `qed-45-phaseB-prune-mission-files` | `missions/qed-45-phaseB-prune-mission-files.yaml` | retained final mission |
+| `qed-46d-phase2-artifact-guard-downstream-redo3` | `missions/qed-46d-phase2-artifact-guard-downstream-redo3.yaml` | retained final mission |
+| `qed-47-phase2-claim-binding-owner` | `missions/qed-47-phase2-claim-binding-owner.yaml` | retained final mission |
+| `qed-48-phase2-index-update` | `missions/qed-48-phase2-index-update.yaml` | retained final mission |
