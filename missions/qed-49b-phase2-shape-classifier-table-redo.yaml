@@ -1,0 +1,62 @@
+mission:
+  name: qed-49b-phase2-shape-classifier-table-redo
+  goal: "Phase 2 QED subtraction redo: establish one shape-classifier table in parser.py (SHAPE_CLASSIFIERS with the shared positivity classifier) and route agentic_pipeline._shape_from_node through it, preserving exact shape facts and defaults; delete the failed precursor mission YAML. Execute ONLY the exact command once; do not run tests or any other commands.\n\n    python3 -c \"import base64,zlib; exec(zlib.decompress(base64.b64decode('eJztV8tu2zgU3esrLtKFpNRWO0U3NZACnsZJA6RJJg4GGLSFQku0zalMqiIVx/36OSRlW7KToOksZjNZODbv5bnvB8WiVJUhpk0wrdSCSmbmhZiQ8OdX+Bk03/VKB0FJR+4wCktWaV4l5SqMAzGlcPxxeDVKP5wPx+Ozk7PR9RicUUhCUplUnOWp4fcmigcB4S/HwQZpIbQWSupX33nef/uuX86Z5m/6es5K3s8KBupU8Kpv2KTgyYotCoi0KBBrgRJ+L7TRa+w1flLLQshvkectKyFNFP4xOqa378gpSzfD389HNDy/Hg2P/6Lh1dX52ei4wYa1FtdEr+Mg0FUGbTt2BC9omOdk5pycorRVlJyixGRuSRXPqVRaGHEnzMqyiUWbmRniMk8Cf+mIwjAMgpxPKRU63V5M3cVIqpwP6LI0cBgrPg/HNxc4+RpT/z1NlCq8Cw4ODoaUqQViJLSSpKbE4AGV15khBZlUMSAQmzEhtaEfvFIJLq29KpUhoS2JyYw7oT2Kzk2PzvHlFP9Pedxyd8VNXUk6YYXm7nAKIVrYWwoeqmwWRA4mKfgU193XSszmJgbw9ldDsUxtfKjUUscDX9SL2PsYP5M7VtTw3hG93t5qaZYpaaypqSojp1GPwsMwtr54iPSqSYKOXU1UXLRTXU/+5plp4tGEwUWh+T5oA3gD53rHEO/Xy+NRTBwSHBvEPFhJDi46QE7kvBJ3CN8dP+hRwRaTnJEcdHAbUFjX4Y9kHPcaINRYmiOzbOV1cNr+2DU29r7pgCCJi/xhKEt2iYZUTbWpkH11xfdRu4ClWvJqD6dUxUqqhXgOkqwXvGLFHpY7F1laCGPpPwUDdlXqR6FAewoGYRCSf68ZRK46ILul1oTOJnbnUjt2IMAHIjM/j9Q+doV8anbUy7k0z1KufTz6Hm/KzlLTFuKO5lmhNM/XjvsJcR3gPbHu1F5EV65YZtJpxXl6h8Zn+6mG8D3FNjGTBZTzzeYxou9Rbf13W/JzLXi4rXdELLj5UfCqxfZ8N7Uu76UOL1NUOab3nSvOXwDPhc7Q2/g+2I6wiaplzqpVOi3U8hcESSUln6XN7PLgcWBnJAYox1ayv3eEHloSpnZQJssKVe6HNg6SylZOGYVfJNr/Sz+qMeFf0DUvC5ZhbM9s2mYPxskH0Je5XZdS27FpKcy8mfm15knANptNg5WWouTYRbjfljTorLNLKHTQZsvCAmDNx3TrfZExtFwb2uKxtjkUDRSndbSl9toA9tuegxrgHv3mJU9rmfnF479YOwJ39fb2Gx3SPb2n17e3CDx4G48jg4xbs8Znpxdjujyhm48jOhl+uLmEKbSci2xuLyznzDRQW/WBZVMVW9iM64RoSBMsZGBpSUK2DKwAnOPTQSDr+kg71uxsS1UXOU0c3c7HrKjtrCNhNC+mydr2/7enJ7enVtFusu6RTLY0APkUhd6uLnQiZM7vo7C1hm2KMIJMrNFtti/SMQJVpvCovxEB0wHGgeRLf9bK/V3Up/J+bJjhCxT42F7aVMC1fdrYRMHGIrJVqGmKsaSbRD60iIegV6qezf3zQcgZWod/T/k+stnF1/p1ZTm1juxHvM05NCIk84WSfC+zHIrH87sJEJ+zkm40SdbD1YbskYHbiIg3mewXRMkWAG69exD6vc601VxzWGyqyIntdTBsv4m2QE5l7DLBnsEu41xyfR64mH9Fw99G/SXOkTKDrwHrDIk4eOKtuHkj/vsX7MOv1+7LtdHkevTp8k9oczI8O8c/KAYp9OkMfru8ANQ/lWwM4Q==')).decode())\""
+constraints:
+- Only modify parser.py and agentic_pipeline.py and delete missions/qed-49-phase2-shape-classifier-table.yaml via the exact command; do not commit; do not run tests or other commands; do not edit other product code, docs, evidence, or missions.
+- Do not read, write, list, or copy from ../.tether-operator or /Users/tom/Documents/apps/.tether-operator; never read/search any sealed seed file; do not modify anything under ../tether/.
+- Mutation gate is not enabled in this mission; full operator-v2 mutation is measured separately in Phase 4.
+git_state_guard: true
+sandbox_mode: enforce
+require_change: true
+allowed_paths:
+- parser.py
+- agentic_pipeline.py
+- missions/qed-49-phase2-shape-classifier-table.yaml
+- traces.json
+- .pytest_cache/**
+- '**/__pycache__/**'
+forbidden_paths:
+- .git/**
+- .tether/**
+- ../.tether-operator/**
+- /Users/tom/Documents/apps/.tether-operator/**
+- ../tether/**
+verification:
+  clean_room: true
+  commands:
+  - python3 -c "from pathlib import Path; p=Path('parser.py').read_text(); a=Path('agentic_pipeline.py').read_text(); assert 'SHAPE_CLASSIFIERS = (' in p and 'def _is_positivity_claim(' in p; assert 'def _shape_from_node(' in a and 'SHAPE_CLASSIFIERS' in a and 'def _is_positivity_claim(' not in a; assert not Path('missions/qed-49-phase2-shape-classifier-table.yaml').exists(); print('QED 49b SHAPE TABLE OK')"
+  - python3 -m pytest -q -p no:cacheprovider
+  timeout_seconds: 900
+review:
+  enabled: true
+  required: true
+  adapter: command
+  retry_on_rejection: false
+recovery:
+  max_attempts: 1
+budget:
+  max_wall_seconds: 900
+  max_sends: 4
+adapter: opencode
+required_model: opencode-go/deepseek-v4.1-flash
+adapters:
+  opencode:
+    command:
+    - python3
+    - scripts/opencode_tty.py
+    - opencode-go/deepseek-v4.1-flash
+    - '{prompt}'
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: '400'
+    timeout_seconds: 450
+  command:
+    command:
+    - python3
+    - scripts/opencode_tty.py
+    - opencode-go/deepseek-v4.1-flash
+    - '{prompt}'
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: '400'
+    timeout_seconds: 450
