@@ -8,12 +8,6 @@ package QED where
 lean_lib QED where
   srcDir := "."
 
-lean_lib Compartmental where
-  srcDir := "."
-
-lean_lib VeriTrialExport where
-  srcDir := "."
-
 -- Pinned to the release tag matching lean-toolchain, not "master".
 -- "master" floats, and the commit it resolved to (810b3888) requires
 -- leanprover/lean4:v4.34.0-rc2, whose `lake` binary SIGTRAPs on arm64 Darwin 27
