@@ -1,0 +1,59 @@
+mission:
+  name: qed-42-phase2-fix-lakefile-deleted-targets
+  goal: "Phase A/B QED build hygiene: remove the two dead lake_lib targets for already-deleted quarantined domain exports (Compartmental and VeriTrialExport) from lakefile.lean. Run exactly this command:\n\n    python3 -c \"import base64,zlib; exec(zlib.decompress(base64.b64decode('eJx1j8FOwzAMhu95CsunTho9I6QdJhoQYggY1a6TaV0WkSaRE7Q9Pm4RIEDcHPtz/s+DxBESlYN3z+DGFKXAgz5NgtVcVOjplQfnufZMARcm6yTVwtTvC59KxaGLvQsvK3wrw9m5EtH3yiDitLGffr6MYyIpI4dCHo4HFjYAWbrGCVwoW6MxX/SOxbXiyNvTLPQPrwGGcmYlpkQXIM9yWeWSp44rbS/VY/GJ4Q8PhBDLvAYUesBfsd9jk+qjuMIf9+Yl/D05iQulwkfbwGZ9a69uNhba9fbatk+wtXf3O9so9Q7hu3WV')).decode())\""
+constraints:
+- Only modify lakefile.lean via the exact command; do not commit; do not edit product code, tests, docs, or missions.
+- Do not read, write, list, or copy from ../.tether-operator or /Users/tom/Documents/apps/.tether-operator; never read/search any sealed seed file; do not modify anything under ../tether/.
+- 'Mutation gate is not applicable: lakefile.lean is not a declared core Python module and the change only removes deleted build targets.'
+git_state_guard: true
+sandbox_mode: enforce
+require_change: true
+allowed_paths:
+- lakefile.lean
+- .pytest_cache/**
+- '**/__pycache__/**'
+forbidden_paths:
+- .git/**
+- .tether/**
+- ../.tether-operator/**
+- /Users/tom/Documents/apps/.tether-operator/**
+- ../tether/**
+verification:
+  clean_room: true
+  commands:
+  - 'python3 -c "from pathlib import Path; s=Path(''lakefile.lean'').read_text(); assert ''Compartmental'' not in s and ''VeriTrialExport'' not in s; assert ''lean_lib QED'' in s; print(''QED 42 LAKEFILE VERIFY OK'')"'
+  - python3 -m pytest -q -p no:cacheprovider
+  timeout_seconds: 900
+review:
+  enabled: true
+  required: true
+  adapter: command
+  retry_on_rejection: false
+recovery:
+  max_attempts: 1
+budget:
+  max_wall_seconds: 1500
+  max_sends: 4
+adapter: opencode
+required_model: opencode-go/deepseek-v4.1-flash
+adapters:
+  opencode:
+    command:
+    - python3
+    - scripts/opencode_tty.py
+    - opencode-go/deepseek-v4.1-flash
+    - '{prompt}'
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: '900'
+    timeout_seconds: 900
+  command:
+    command:
+    - python3
+    - scripts/opencode_tty.py
+    - opencode-go/deepseek-v4.1-flash
+    - '{prompt}'
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: '900'
+    timeout_seconds: 900
