@@ -1,0 +1,60 @@
+mission:
+  name: qed-55-phase2-core-scope-update
+  goal: "Phase 2 QED metadata: declare lean_invocation.py and lean_audit.py as core modules in CORE_SCOPE.json and refresh MISSIONS_INDEX.md for qed-54b and this mission. Execute ONLY the exact command once.\n\n    python3 -c \"import base64,zlib; exec(zlib.decompress(base64.b64decode('eJxtU01v2zAMvftXENhB8pa42IBeCvSwpTkEW5quuWxoCleV6EWdLRmSvCZt+t9H+SNJ0RowTFMkH98jpavaugAP3poR+K1PCmcrqEVYl/oedHd6Rb9JDeetwdlkcT3Nl5PF1TSLeSxNFJ1FMyutUJ7XmUOh8oCbwNM0KayDyqoRCCPXZGsDnLMShcm1+WelCJpS6y0bAQtCBi1zjyXKwZ2OoA8XjdKhj3wnP03PEqBHFxEPjA0RS90waR3m5GpK9Oy2C4rPm6NMG48u8PcOFG54xyCFT/B5FDHSpM4enQ7YkW01UE1Ve050Y4oJ519iOFtFnQpNxUgrT6qi4p2clfaeCHiWZn9Ke8/Zx2wrqpLYJM4+xvCbgu3g7nmT+YDVyx3Qz5B0Ql4jKmy9DoPQBhUU2ogS+hjYMYgj2EQx2g5ukw55PlsuZ4vLZT67vJj+yipFLRyxaWViH+Dn9ALmfa1ZlGFliE13OmmcI5IgS+sbh6+RPdRl4yGsNVnC+xXzIPuE1y12wggqMHDI9hDLpkbnUREvh8rui4+gEJSmQASSpQ4+LpgCAgvWaXlU/ffX+Y8e4hEJQ9F2kf57hEBFEQM1ikBamgjV546lbSI9UbfFK210pZ8QghPyL4VJW9UlbnTYZgdVCnY9TOJtC2fwXKLhrZ2+HGXRjAeVd+1No8834Um73SFkPB7vX/L2m5U9WG143JZh1xLaTKdN4CxO7/QU2vt60g4aFt/pAh2aSJP/HtFVlA==')).decode())\""
+constraints:
+- Only modify CORE_SCOPE.json and MISSIONS_INDEX.md via the exact command; do not commit; do not run extra commands; do not edit product code, tests, evidence, or other missions.
+- Do not read, write, list, or copy from ../.tether-operator or /Users/tom/Documents/apps/.tether-operator; never read/search any sealed seed file; do not modify anything under ../tether/.
+- 'Mutation gate is not applicable: metadata only; no Python source is modified.'
+git_state_guard: true
+sandbox_mode: enforce
+require_change: true
+allowed_paths:
+- CORE_SCOPE.json
+- MISSIONS_INDEX.md
+- .pytest_cache/**
+- '**/__pycache__/**'
+forbidden_paths:
+- .git/**
+- .tether/**
+- ../.tether-operator/**
+- /Users/tom/Documents/apps/.tether-operator/**
+- ../tether/**
+verification:
+  clean_room: true
+  commands:
+  - 'python3 -c "import json; from pathlib import Path; s=json.loads(Path(''CORE_SCOPE.json'').read_text()); assert ''lean_invocation.py'' in s[''core_modules''] and ''lean_audit.py'' in s[''core_modules'']; idx=Path(''MISSIONS_INDEX.md'').read_text(); files=sorted(Path(''missions'').glob(''*.yaml'')); assert f''Retained mission YAML files: {len(files)}.'' in idx; assert all(''`''+p.stem+''`'' in idx for p in files); assert ''qed-54b-phase2-split-invocation-audit-redo'' in idx; print(''QED 55 SCOPE INDEX OK'')"'
+  - python3 -m pytest -q -p no:cacheprovider test_tether_invariants.py test_semantic_closure.py
+  timeout_seconds: 300
+review:
+  enabled: true
+  required: true
+  adapter: command
+  retry_on_rejection: false
+recovery:
+  max_attempts: 1
+budget:
+  max_wall_seconds: 900
+  max_sends: 4
+adapter: opencode
+required_model: opencode-go/deepseek-v4.1-flash
+adapters:
+  opencode:
+    command:
+    - python3
+    - scripts/opencode_tty.py
+    - opencode-go/deepseek-v4.1-flash
+    - '{prompt}'
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: '400'
+    timeout_seconds: 450
+  command:
+    command:
+    - python3
+    - scripts/opencode_tty.py
+    - opencode-go/deepseek-v4.1-flash
+    - '{prompt}'
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: '400'
+    timeout_seconds: 450
