@@ -195,8 +195,11 @@ A CLI-based agentic pipeline that converts constrained mathematical statements (
 #### File Structure:
 ```
 .
-├── agentic_pipeline.py    # Main pipeline with intelligent tactic selection
-├── parser.py              # Hardened recursive descent parser
+├── agentic_pipeline.py    # Main pipeline orchestration and run gates
+├── parser.py              # Hardened recursive descent parser and shape table
+├── tactic_selection.py    # Pure AST-driven tactic selection policy
+├── lean_invocation.py     # Isolated Lean compiler/process invocation
+├── lean_audit.py          # Isolated audit/axiom-report helpers
 ├── test_pipeline.py          # comprehensive unit tests
 ├── run_tests.py           # End-to-end test suite
 ├── missions/              # Tether mission files

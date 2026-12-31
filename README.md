@@ -143,8 +143,11 @@ the verdict is left untouched.
 
 ```
 .
-├── agentic_pipeline.py        # Main pipeline implementation
-├── parser.py                  # Strict AST parser and canonical printer
+├── agentic_pipeline.py        # Main pipeline orchestration and run gates
+├── parser.py                  # Strict AST parser, canonical printer, shape table
+├── tactic_selection.py        # Pure AST-driven tactic selection policy
+├── lean_invocation.py         # Isolated Lean compiler/process invocation
+├── lean_audit.py              # Isolated audit trail and axiom-report helpers
 ├── axiom_audit.py             # Fail-closed theorem axiom report audit
 ├── claim_binding.py           # Declaration discovery and statement hashing
 ├── artifact_guard.py          # Snapshot/restore tracked runtime artifacts
