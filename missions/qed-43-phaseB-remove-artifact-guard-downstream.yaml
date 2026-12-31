@@ -1,0 +1,64 @@
+mission:
+  name: qed-43-phaseB-remove-artifact-guard-downstream
+  goal: "Phase B subtraction for QED: remove downstream export/audit artifact names and guarding from artifact_guard.py, and delete the obsolete test for those removed names from test_axiom_audit.py. Run exactly this command:\n\n    python3 -c \"import base64,zlib; exec(zlib.decompress(base64.b64decode('eJytk0tv2zAMx+/+FIR7cbbUh5yGDD0Yi1dkWJMuSbcBW2EoFp1osyVDorvk25dSHn0sLTBgPkky+ePjT1bWNNAKWtdqCappjSW45mvUwkU4JLGwpCpRUrHqhJVpu417keO/bWpRyIJwQwnq0kilVxdxR9X5O7YwtWSbOI7PhnCJGq0glICbEEFoCaKTik+W0MNdCrBY48FAObC4OrpVnGXEIAHSNELpg5kznS0x4BS5PfLTfDrxAGwUeeflFojJjthM1EajJ+0B5RrL32jfw9LQmpNBCEWylzNwh1ZVqhSkjAbbaQel0NoQ1Cju0EM9yWJrnCJjtyCVpW0a5d+vp7NFkc0W44/Zh0Uxya5y34uss1irzuUhdsoUHUfZzWh8wlbsbYtdooXYKNO49Jcz3mfEPuPpJPv81HHOnsmp6H04EaYXRSxPJJxD7oTXixvrgrSOpW1rUWLCz31WMeg58IlVxoIWDXrj5FmQNy8m1hs+DjR4IdKg/yqfIb0D5djMGLwinhfG4Ni45+8vpvZgGLXpH6sIdyPt+vD3VEd0XAtCt5elCHO3WwzyRdGrm8GDaD2GZ15piZsklljBDvdk1YrS8Ag+jICWu0hFpWp0TEItn3DO4Pz/fT/1GZS1UE2xZDxXwAXCEtfiThkragjJiRWGzF3ch1DXoQPuxzDcb+Gtv3Cmw9ujdv9e60EjchE9FolOqtRapSmJv+QjOGgNlzfZbASj6bfJfDHLsyvYLcwsv5p+zUfsdA9FOp+n')).decode())\""
+constraints:
+- Only modify artifact_guard.py and test_axiom_audit.py via the exact command; do not commit; do not edit other product code, docs, evidence, or missions.
+- Do not read, write, list, or copy from ../.tether-operator or /Users/tom/Documents/apps/.tether-operator; never read/search any sealed seed file; do not modify anything under ../tether/.
+- Changed core file mutation gate enabled with fail_below=1.0 and max_mutants=5.
+git_state_guard: true
+sandbox_mode: enforce
+require_change: true
+allowed_paths:
+- artifact_guard.py
+- test_axiom_audit.py
+- .pytest_cache/**
+- '**/__pycache__/**'
+forbidden_paths:
+- .git/**
+- .tether/**
+- ../.tether-operator/**
+- /Users/tom/Documents/apps/.tether-operator/**
+- ../tether/**
+verification:
+  clean_room: true
+  mutation:
+    enabled: true
+    fail_below: 1.0
+    max_mutants: 5
+  commands:
+  - 'python3 -c "from pathlib import Path; a=Path(''artifact_guard.py'').read_text(); t=Path(''test_axiom_audit.py'').read_text(); assert ''Aurelius'' not in a and ''aurelius'' not in a and ''ADDITIONAL_ARTIFACT_NAMES'' not in a; assert ''test_artifact_guard_covers_export_and_audit_files'' not in t; assert ''ARTIFACT_NAME = \"output.lean\"'' in a; print(''QED 43 DOWNSTREAM REMOVAL OK'')"'
+  - python3 -m pytest -q -p no:cacheprovider
+  timeout_seconds: 900
+review:
+  enabled: true
+  required: true
+  adapter: command
+  retry_on_rejection: false
+recovery:
+  max_attempts: 1
+budget:
+  max_wall_seconds: 1800
+  max_sends: 4
+adapter: opencode
+required_model: opencode-go/deepseek-v4.1-flash
+adapters:
+  opencode:
+    command:
+    - python3
+    - scripts/opencode_tty.py
+    - opencode-go/deepseek-v4.1-flash
+    - '{prompt}'
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: '900'
+    timeout_seconds: 900
+  command:
+    command:
+    - python3
+    - scripts/opencode_tty.py
+    - opencode-go/deepseek-v4.1-flash
+    - '{prompt}'
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: '900'
+    timeout_seconds: 900
