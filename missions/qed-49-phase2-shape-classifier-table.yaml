@@ -1,0 +1,61 @@
+mission:
+  name: qed-49-phase2-shape-classifier-table
+  goal: "Phase 2 QED subtraction: establish one shape-classifier table in parser.py (SHAPE_CLASSIFIERS with the shared positivity classifier) and route agentic_pipeline._shape_from_node through it, preserving exact shape facts and defaults. Execute ONLY the exact command once; do not run tests or any other commands.\n\n    python3 -c \"import base64,zlib; exec(zlib.decompress(base64.b64decode('eJztV01z2zYQvfNX7LgHko7CpjO9VDPOjJrIjmc8tmv5FmdoiIQktBTAAKBk59f3AaAlUrQzcS69VAeJwmLfLrBvPyjWtdKWmLHRQqs11cyuKjEnEdav8TeKajrxT0lcM224zurHOI2MLrBeZ5qzMrf8wSZp9AtNypLsipNZsZpTUTFjxEJwTZbNK05Mlk6keUm1MsKKjbCPbptYdzczS1yWWRSUTiiO4ygq+YJyYfK9Yu4VE6lKPqar2golWfV5Mru9xMqXlN6+p7lS1TgifI6OjiZUqDXOIIySpBbEqNaqbApLCjZJMyAQWzIhjaVvXKsMSl5ZLEgqS8I4EZMF90ZHlFzYEV3g4Qy/ZzxNgy330dw2WtIpqwz3iwsYMcJpKdyQJiEp8TBZxRdQ949aLFc2BfD+Xytxm7r4cKnjTgC+bNZpuGP8zTasanB7J/Rur9XxrFDSuqPmqk68RyOKj+PU3cVzol8R88G52qj4aOemmf/NC9vGow2Dj0L7PO4ChAOuzMFBwr1efZymxGHBb4OZ2afJ9TT/cDGZzc5Pz6c3M7Ai8XDJEThRci02CN+GH42oYut5yUiOe7gtKE7X25/INB21QCsGCZhlQKQeTvc+Dg+bhrvpgYDEVfk8lBN7ooGqubEa7Gs0H6L2AWu15XqAU6vqUaq1eA2SbNZcs2qA5ddFkVfCOvkPwWC7qs2LUJB9DwZhEJJ/bRhMPvZADlOtDZ0jdk+pGzsIcAeisD+O1F32iXxmD9wrubSvcq67PP2a7tLOSfMO4oHnRaUML58u7gfM9YAHZv2qU0RV1qyw+UJznm9Q+Fw9NTA+cGwXM1nBuVBsXhKGGtX1/7Akv/YEz5f1nok1t98qrjvbXn9NHeUBdXidI8vR3TY+OX8CvBSmQG3jQ7ADY3PVyJLpx3xRqe1PGJJKSr7M294VwNPI9Ug0UI62HQ+qZRygJaFrR3W21cjy0LSxkGmXOXUS30mU/zehVacRuvkNrytWoG0vHW2LZ+MUAhjS3M0QuavYtBV21fb8xvAsYrsZosXKa1HzCrncThOQs94soVBB2zEEA4A7Prrb6E6m8PLpoJ097mwexQDFe53spaMugHsaXFALPKLfguVFI4swePwXY0fkVe/v/6FjeqD39O7+HoHH3vbGwSDrx6zZ+dnljK5O6fbTlE4nH26vcBTarkSxcgrbFbMt1N59YDmqYgpbcpMRTWiOgQxbOpbAlrEzgHV8ewiw7i1ox9qZbauaqqS5l7v+WFSN63UkrOHVIns6+//T03enp07S7lj3ApOdDECBovDb54XJhCz5QxJ3xrBdEiawiTG6u+1O+o1AlTluNGgkwPSAaST5Nqx1uH+I+j3ezyyzfI0EnzmlXQbcIK89UTCxiOIxNrRAWzItkY8d4jHkWjXLVXh9EHKJ0hHeN0Id2c3iT/71bXm3TtxXuuccChHIfKkkHzDLowS8MJsA8TUj6c6T7Km5upC90HBbE+mOyWFAlGwN4M57D0I/qEx7zw3Hia1OvNlRD8PVm2QP5F3GLBMNDuwZ58n1eexj/gUFfx/1N1gHZcZfItZrEmlUayFtEv81/Ui//xG8pNvJnxdTmlxfX5xPP4Js/wJ0OpuW')).decode())\""
+constraints:
+- Only modify parser.py and agentic_pipeline.py via the exact command; do not commit; do not run tests or other commands; do not edit other product code, docs, evidence, or missions.
+- Do not read, write, list, or copy from ../.tether-operator or /Users/tom/Documents/apps/.tether-operator; never read/search any sealed seed file; do not modify anything under ../tether/.
+- Mutation gate is not enabled in this mission; full operator-v2 mutation is measured separately in Phase 4.
+git_state_guard: true
+sandbox_mode: enforce
+require_change: true
+allowed_paths:
+- parser.py
+- agentic_pipeline.py
+- traces.json
+- .pytest_cache/**
+- '**/__pycache__/**'
+forbidden_paths:
+- .git/**
+- .tether/**
+- ../.tether-operator/**
+- /Users/tom/Documents/apps/.tether-operator/**
+- ../tether/**
+verification:
+  clean_room: true
+  commands:
+  - python3 -c "from pathlib import Path; p=Path('parser.py').read_text(); a=Path('agentic_pipeline.py').read_text(); assert 'SHAPE_CLASSIFIERS = (' in p and 'def _is_positivity_claim(' in p; assert 'def _shape_from_node(' in a and 'SHAPE_CLASSIFIERS' in a and 'def _is_positivity_claim(' not in a; print('QED 49 SHAPE TABLE OK')"
+  - python3 -m pytest -q -p no:cacheprovider
+  timeout_seconds: 900
+review:
+  enabled: true
+  required: true
+  adapter: command
+  retry_on_rejection: false
+recovery:
+  max_attempts: 1
+budget:
+  max_wall_seconds: 900
+  max_sends: 4
+adapter: opencode
+required_model: opencode-go/deepseek-v4.1-flash
+adapters:
+  opencode:
+    command:
+    - python3
+    - scripts/opencode_tty.py
+    - opencode-go/deepseek-v4.1-flash
+    - '{prompt}'
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: '400'
+    timeout_seconds: 450
+  command:
+    command:
+    - python3
+    - scripts/opencode_tty.py
+    - opencode-go/deepseek-v4.1-flash
+    - '{prompt}'
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: '400'
+    timeout_seconds: 450
