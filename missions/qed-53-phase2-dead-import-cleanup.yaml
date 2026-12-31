@@ -1,0 +1,60 @@
+mission:
+  name: qed-53-phase2-dead-import-cleanup
+  goal: "Phase 2 QED deletion cleanup: delete the dead unused imports and the dead rhs_lean local variable left in agentic_pipeline.py after the shape-table and tactic-selection extractions, with no behavior change. Execute ONLY the exact command once.\n\n    python3 -c \"import base64,zlib; exec(zlib.decompress(base64.b64decode('eJyNk0GPmzAQhe/8itFeIBKKWlW9VOoBLVSNShuabA/V7srywiQZCWzXNmn49x2gbLYJWtUXsN/DfuP5oMZo68F1LthZ3YCR/lDTE9C4XvA0MPBxeIlCuUflqRSGDNakcGm6cBE41s3SoqyEx5OPFgHtIAQe5AS7frWyJt/FDyoEpT2QAgdSVaNnyzqqEmM4qx+CXjGWlI/C71kK79/BbZ4l334UkOSbLEl/QlIU+SpL+fzeywUs8UQ+erMILDb6iAJPsvQc7X4wzOeJz9pBOqHaBi3Xp42bUY2uO6UbkrVw3ralby3O2Kz0pNUrJr4jy9HEziKKo7Qkn2qcO3CKw2nRyvrCQX0iR56O18WwVpErLXrkGGhEqZVDexyiXXuVVgr3wlhdceILXfS3VvWNvzpm+zkpMnGbJ9vt6tMq22wv9GnYgxM1SsXdGIKMHb+/mdZvHofvHoOdttCD1VPwso0jEIzVJP5FZGg97+oYP1PLEqPewCiFMbwdyTxL4UC47wyp/QR4Ts7HsDZjy+IXNN61puZHSnwhkKjuubLz+J8N57bpo5nlb8ttHf8Yx/N/YE8ZcVh9Ldabu2fw11+Y9T+jtR3x')).decode())\""
+constraints:
+- Only modify agentic_pipeline.py via the exact command; do not commit; do not run tests or other commands; do not edit other product code, docs, evidence, or missions.
+- Do not read, write, list, or copy from ../.tether-operator or /Users/tom/Documents/apps/.tether-operator; never read/search any sealed seed file; do not modify anything under ../tether/.
+- Mutation gate is not enabled in this mission; full operator-v2 mutation is measured separately in Phase 4.
+git_state_guard: true
+sandbox_mode: enforce
+require_change: true
+allowed_paths:
+- agentic_pipeline.py
+- traces.json
+- .pytest_cache/**
+- '**/__pycache__/**'
+forbidden_paths:
+- .git/**
+- .tether/**
+- ../.tether-operator/**
+- /Users/tom/Documents/apps/.tether-operator/**
+- ../tether/**
+verification:
+  clean_room: true
+  commands:
+  - python3 -c "from pathlib import Path; a=Path('agentic_pipeline.py').read_text(); assert '    is_inequality,' not in a and '    has_numeric_ops,' not in a and '    SHAPE_CLASSIFIERS,' not in a and 'rhs_lean = consequence' not in a and 'Sequence' not in a.split('\n')[15]; print('QED 53 CLEANUP VERIFY OK')"
+  - python3 -m pytest -q -p no:cacheprovider
+  timeout_seconds: 900
+review:
+  enabled: true
+  required: true
+  adapter: command
+  retry_on_rejection: false
+recovery:
+  max_attempts: 1
+budget:
+  max_wall_seconds: 900
+  max_sends: 4
+adapter: opencode
+required_model: opencode-go/deepseek-v4.1-flash
+adapters:
+  opencode:
+    command:
+    - python3
+    - scripts/opencode_tty.py
+    - opencode-go/deepseek-v4.1-flash
+    - '{prompt}'
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: '400'
+    timeout_seconds: 450
+  command:
+    command:
+    - python3
+    - scripts/opencode_tty.py
+    - opencode-go/deepseek-v4.1-flash
+    - '{prompt}'
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: '400'
+    timeout_seconds: 450
