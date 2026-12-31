@@ -13,26 +13,16 @@ import subprocess
 import tempfile
 from fractions import Fraction
 from pathlib import Path
-from typing import List, Optional, Sequence, Tuple, Dict, Any
+from typing import List, Optional, Tuple, Dict, Any
 from parser import (
     parse_statement_strict,
     ast_to_lean,
     ode_to_lean_consequence,
     contains_op,
-    is_inequality,
-    has_numeric_ops,
-    has_polynomial_structure,
-    has_rational_structure,
     find_division_variables,
     canonical_form,
-    extract_free_variables,
-    has_numeric_literal,
     is_derivative,
-    is_positivity,
-    is_discrete_step_conservation,
-    is_nonneg_product,
     _collect_vars,
-    _is_identity,
     _is_numeric_only,
     ASTNode,
     BinOp,
@@ -45,7 +35,6 @@ from parser import (
     ODE,
     Neg,
     Num,
-    SHAPE_CLASSIFIERS,
 )
 
 from tactic_selection import (
@@ -1390,7 +1379,6 @@ class LeanAgenticPipeline:
             state = consequence["state"]
             scalar_vars = consequence["scalar_vars"]
             division_vars = consequence["division_vars"]
-            rhs_lean = consequence["rhs_lean"]
             binders = [f"({state} : ℝ → ℝ)"]
             binders.extend(f"({v} : ℝ)" for v in sorted(scalar_vars))
             binders.append("(t : ℝ)")
