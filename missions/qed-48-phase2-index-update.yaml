@@ -1,0 +1,59 @@
+mission:
+  name: qed-48-phase2-index-update
+  goal: "Phase 2 QED metadata: regenerate MISSIONS_INDEX.md from the live retained mission YAML files so qed-46d, qed-47, and this mission are indexed. Execute ONLY the exact command once.\n\n    python3 -c \"import base64,zlib; exec(zlib.decompress(base64.b64decode('eJxlUk1PGzEQvftXjNSD7UK2d6QeWuAQ0fDRXKgaBGY9C279JdurBAj/nfFmk4BYyWv7eea98fN0KTiIqjxacw/GxZAKXNKWdcZihu+QCUEtKia4Mzmb4DOXzYMN94J/bZ6Us1xKlsKyhv+9YV1IEMF4GCiOGNBXTxsVI3otOr6Gu5fY5ILu9Q5os6X9RqhXDgc0YVHGoyYaryyMMbDmkhVcFdISAzX/AlenJzAbz6de42rhF55vTo/7lNAXaG3IfcKPbBmi7TOUR0MrlfOCZ2jHhI+yGzsUEWzranYS8z5iyqip1oQ67MgPoVOUpkEVumosBCivgcRKSKZ9x/7nx+zXKLFE0tBokVzfKRQiRSxUKAL546vUmDtpQ1+vp+JA7ow3zjwjlKTa/xTWBhctrkx5avaudPz31t3PJRzBi0UvhrV8fZdF77Z1eT00CU0/VSbv1vuQyWSyG4TCAXCamn/BeFG7QI4Ik2zTU7PpfD69OJ/fTs9PTq8bp6m5lskUvK3PLOpPspiML4LXhx7C4OKMH8K+TMneAHXB7LQ=')).decode())\""
+constraints:
+- Only modify MISSIONS_INDEX.md via the exact command; do not commit; do not run extra commands; do not edit product code, tests, evidence, or other missions.
+- Do not read, write, list, or copy from ../.tether-operator or /Users/tom/Documents/apps/.tether-operator; never read/search any sealed seed file; do not modify anything under ../tether/.
+- 'Mutation gate is not applicable: documentation/metadata only; no Python source is modified.'
+git_state_guard: true
+sandbox_mode: enforce
+require_change: true
+allowed_paths:
+- MISSIONS_INDEX.md
+- .pytest_cache/**
+- '**/__pycache__/**'
+forbidden_paths:
+- .git/**
+- .tether/**
+- ../.tether-operator/**
+- /Users/tom/Documents/apps/.tether-operator/**
+- ../tether/**
+verification:
+  clean_room: true
+  commands:
+  - 'python3 -c "from pathlib import Path; idx=Path(''MISSIONS_INDEX.md'').read_text(); files=sorted(Path(''missions'').glob(''*.yaml'')); assert f''Retained mission YAML files: {len(files)}.'' in idx; assert all(f''`{p.stem}`'' in idx for p in files); assert ''qed-46d-phase2-artifact-guard-downstream-redo3'' in idx and ''qed-47-phase2-claim-binding-owner'' in idx and ''qed-48-phase2-index-update'' in idx; print(''QED 48 INDEX OK'')"'
+  - python3 -m pytest -q -p no:cacheprovider test_tether_invariants.py test_semantic_closure.py
+  timeout_seconds: 300
+review:
+  enabled: true
+  required: true
+  adapter: command
+  retry_on_rejection: false
+recovery:
+  max_attempts: 1
+budget:
+  max_wall_seconds: 900
+  max_sends: 4
+adapter: opencode
+required_model: opencode-go/deepseek-v4.1-flash
+adapters:
+  opencode:
+    command:
+    - python3
+    - scripts/opencode_tty.py
+    - opencode-go/deepseek-v4.1-flash
+    - '{prompt}'
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: '400'
+    timeout_seconds: 450
+  command:
+    command:
+    - python3
+    - scripts/opencode_tty.py
+    - opencode-go/deepseek-v4.1-flash
+    - '{prompt}'
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: '400'
+    timeout_seconds: 450
