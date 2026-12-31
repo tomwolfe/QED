@@ -1,0 +1,60 @@
+mission:
+  name: qed-52-phase2-core-scope-update
+  goal: "Phase 2 QED metadata: declare tactic_selection.py as a core module in CORE_SCOPE.json and refresh MISSIONS_INDEX.md for qed-51 and this mission. Execute ONLY the exact command once.\n\n    python3 -c \"import base64,zlib; exec(zlib.decompress(base64.b64decode('eJxtU01v2zAMvftXENhB9paoWIFdCvSwpTkEW5quuWxoilS16FadLAmSjDhr+t9L2fkqWgOGaYl8j+9RUrWzPsJTsGYAYR2yytsanIiPWt2D6nev6DdzcN4FORvNrsfL+Wh2NeapjhWZpL0Ucm2FDLnjHoVcRmxjXhSZqoBFUUZVLgNqpIAy3ZqBsRGUAXnDSutxWVvZaAzs9iwDepRsCfbdJldGYpsz8YAmQTrlUCuDCbGAL/C1K/6oLKCPOaEOPm6n6AodX3kVsW++0ySb2oVcDiARm3h+mljYIumuFGFTk4FcQpn39tQqBIIMrOAP2t7n7DNfi1ozcsLbVUq/qdgG7p5bHiLWL3dAP7uiE1o1osZu1WMUpExCpYzQsM2BDYPKemiTd10Ht1nPPJ3M55PZ5Xw5ubwY/+G1pBaO1HT62Cf4Pb6A6RZrksxcGFLT744a70kklNqGxuNb5gBONwHio6JIhLBgAcptwdsWe2MEAew08D3FvHHoA0rS5VHaPfgAKkFlEkQkW1ykBWEkEFm0XpVH6H+/T39tKVZIHJLGSP7vGSKBIkZqFIG8NIlqWzssbZPkCdeB18qoWv1HiF6U/yittLXT2Kq45gdXKna9m8T7Fs7gWaPJu7h4OaqiGe9c3nQ3hz4/RCDvNoeU4XC4f2l1e7L4k1UmT6dld9ayInNemZizNL1vp9Ddv5Nu0DD7yQZwaKLIXgFWY0ZH')).decode())\""
+constraints:
+- Only modify CORE_SCOPE.json and MISSIONS_INDEX.md via the exact command; do not commit; do not run extra commands; do not edit product code, tests, evidence, or other missions.
+- Do not read, write, list, or copy from ../.tether-operator or /Users/tom/Documents/apps/.tether-operator; never read/search any sealed seed file; do not modify anything under ../tether/.
+- 'Mutation gate is not applicable: metadata only; no Python source is modified.'
+git_state_guard: true
+sandbox_mode: enforce
+require_change: true
+allowed_paths:
+- CORE_SCOPE.json
+- MISSIONS_INDEX.md
+- .pytest_cache/**
+- '**/__pycache__/**'
+forbidden_paths:
+- .git/**
+- .tether/**
+- ../.tether-operator/**
+- /Users/tom/Documents/apps/.tether-operator/**
+- ../tether/**
+verification:
+  clean_room: true
+  commands:
+  - 'python3 -c "import json; from pathlib import Path; s=json.loads(Path(''CORE_SCOPE.json'').read_text()); assert ''tactic_selection.py'' in s[''core_modules'']; idx=Path(''MISSIONS_INDEX.md'').read_text(); files=sorted(Path(''missions'').glob(''*.yaml'')); assert f''Retained mission YAML files: {len(files)}.'' in idx; assert all(''`''+p.stem+''`'' in idx for p in files); assert ''qed-51-phase2-split-tactic-selection'' in idx; print(''QED 52 SCOPE INDEX OK'')"'
+  - python3 -m pytest -q -p no:cacheprovider test_tether_invariants.py test_semantic_closure.py
+  timeout_seconds: 300
+review:
+  enabled: true
+  required: true
+  adapter: command
+  retry_on_rejection: false
+recovery:
+  max_attempts: 1
+budget:
+  max_wall_seconds: 900
+  max_sends: 4
+adapter: opencode
+required_model: opencode-go/deepseek-v4.1-flash
+adapters:
+  opencode:
+    command:
+    - python3
+    - scripts/opencode_tty.py
+    - opencode-go/deepseek-v4.1-flash
+    - '{prompt}'
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: '400'
+    timeout_seconds: 450
+  command:
+    command:
+    - python3
+    - scripts/opencode_tty.py
+    - opencode-go/deepseek-v4.1-flash
+    - '{prompt}'
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: '400'
+    timeout_seconds: 450
