@@ -4,10 +4,12 @@ Current closure final missions plus this pass's current final mission files are 
 Superseded redo missions, failed attempts, and historical mission YAML files were deleted
 to meet the amended mission-count cap and minimize tracked complexity.
 
-Retained mission YAML files: 27.
+Retained mission YAML files: 29.
 
 | Mission | Path | Basis |
 |---|---|---|
+| `qed-116-phase3-delete-unused-to-lean-expression-wrapper` | `missions/qed-116-phase3-delete-unused-to-lean-expression-wrapper.yaml` | retained final mission |
+| `qed-117-phase3-index-update` | `missions/qed-117-phase3-index-update.yaml` | retained final mission |
 | `qed-23a-phase0-seed-commitment` | `missions/qed-23a-phase0-seed-commitment.yaml` | retained final mission |
 | `qed-27b-derivative-ode-pipeline` | `missions/qed-27b-derivative-ode-pipeline.yaml` | retained final mission |
 | `qed-28a-tether-invariants-kernel-expansion` | `missions/qed-28a-tether-invariants-kernel-expansion.yaml` | retained final mission |
