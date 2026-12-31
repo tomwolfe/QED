@@ -1,0 +1,60 @@
+mission:
+  name: qed-44-cleanup-failed-mission-index
+  goal: "Clean up the failed qed-43 mission metadata by deleting its YAML file and regenerating the QED mission index with all retained mission files. Run exactly this command:\n\n    python3 -c \"import base64,zlib; exec(zlib.decompress(base64.b64decode('eJyVkk1vEzEQhu/+FSNz2YV4QSUHhJRDP3KIaNJAhAQC1Drr2cTUay+2l6Tq9r8z3mxTVYIDh2w0o5nnnXk9lXc1NDJujV6DrhvnIywpZJXUBhVM+ijjtQ5BOxte/0Ilxm9Fs5UBz4TH2v1GIX3UlSyj2LTSK6HczoboUdbFnawNz5kMAYl8gBa41yGGLB9EitYabW9TTGEgzUBjoMqeS/O82Bi3zvjLgZoz73ap/FvFO7i5b4oQsX64AQqO81LWyhr7bNl6jzbSviHAUAFJEzoOlfPQgD4kwg8WcR+JzTl/AR+nFzAf6mdW4Z6x84FVGhdaj4+4AI1pA8Qt/lstgKQGj1FqS9uzVdugD6jIbo/KHVGjwS+QkfZqIiWkVbAl85zXpTRH6tfT+eUBzXZIbIUGyUCIBEOM/Thkgk0Sy/Ry8OaxV5SuTWvIBjJSb0sqWd+RJBiUIcJWmiovGPs0jPsXzfdw30MeqKw7+tT1l0N/ZzLoAB3rhBDHHyNfC7K8ljHrmycGbZbeM8/hFfDvlhc/nR5SQ4YdDmI+W61mV4vV9WxxMf1S1IouY+d1xOv0Zln6jABt6ZS2mwlvYyXePd0g/78L5mBdTGeRsM8ZJwfGiaj0Xhh5i8kNMXgvovQbjIEfexuvbcx4uqXxGM4vp6eLz0vod4CrD3wETw6wP0SvOw4=')).decode())\""
+constraints:
+- Only delete missions/qed-43-phaseB-remove-artifact-guard-downstream.yaml and rewrite MISSIONS_INDEX.md via the exact command; do not commit; do not edit product code, tests, or other missions.
+- Do not read, write, list, or copy from ../.tether-operator or /Users/tom/Documents/apps/.tether-operator; never read/search any sealed seed file; do not modify anything under ../tether/.
+- 'Mutation gate is not applicable: no core Python module is modified (mission metadata/index only).'
+git_state_guard: true
+sandbox_mode: enforce
+require_change: true
+allowed_paths:
+- missions/qed-43-phaseB-remove-artifact-guard-downstream.yaml
+- MISSIONS_INDEX.md
+- .pytest_cache/**
+- '**/__pycache__/**'
+forbidden_paths:
+- .git/**
+- .tether/**
+- ../.tether-operator/**
+- /Users/tom/Documents/apps/.tether-operator/**
+- ../tether/**
+verification:
+  clean_room: true
+  commands:
+  - 'python3 -c "from pathlib import Path; assert not Path(''missions/qed-43-phaseB-remove-artifact-guard-downstream.yaml'').exists(); idx=Path(''MISSIONS_INDEX.md'').read_text(); files=sorted(Path(''missions'').glob(''*.yaml'')); assert f''Retained mission YAML files: {len(files)}.'' in idx; assert all(f''`{p.stem}`'' in idx for p in files); print(''QED 44 INDEX VERIFY OK'')"'
+  - python3 -m pytest -q -p no:cacheprovider test_tether_invariants.py test_semantic_closure.py
+  timeout_seconds: 300
+review:
+  enabled: true
+  required: true
+  adapter: command
+  retry_on_rejection: false
+recovery:
+  max_attempts: 1
+budget:
+  max_wall_seconds: 900
+  max_sends: 4
+adapter: opencode
+required_model: opencode-go/deepseek-v4.1-flash
+adapters:
+  opencode:
+    command:
+    - python3
+    - scripts/opencode_tty.py
+    - opencode-go/deepseek-v4.1-flash
+    - '{prompt}'
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: '400'
+    timeout_seconds: 450
+  command:
+    command:
+    - python3
+    - scripts/opencode_tty.py
+    - opencode-go/deepseek-v4.1-flash
+    - '{prompt}'
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: '400'
+    timeout_seconds: 450
