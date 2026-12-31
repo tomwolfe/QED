@@ -1,0 +1,63 @@
+mission:
+  name: qed-46c-phase2-artifact-guard-downstream-redo2
+  goal: "Phase 2 QED subtraction redo2: remove downstream artifact names from artifact_guard.py and update its behavioral test, while splitting the concatenated help assertion so mutation killing is sound, and delete both failed precursor mission YAMLs. Execute ONLY the exact command once; do not run tests or any other commands.\n\n    python3 -c \"import base64,zlib; exec(zlib.decompress(base64.b64decode('eJytVm1v4kYQ/u5fMaIfMBU4UnQ6VdylknVwKS0BGtKqlZCsjT0O29i77u46AZ3uv3fWa8AQIOm1+UCMmZdnZ55nZ1IlcyiYWWb8HnheSGVgRl+9Aq6qB7/NlOEpi030UDKVBMW63fE0/VoEClkSGVwZv+PJLKF37Xb7uz5co0DFDCaAqyoiEwmwMuH0pAzaYDoAuFvixoBrUPiwdUsJlUeBGCQyZ1xszLQsVYxVOG50HfLn+XRiA2DOjXW+X4OhyNqQGcukQBupDhAvMX5E9QHupVkSGITqUOSlJTyh4imPmeFSgCqFhpgJIQ1kyJ7QBrWRFBZScyPVGhKuzDrwhn/Mprd3UXh7N/ocfrqLJuHNkGrRCkuFGS/1sModUBTR8sLfBqMjtqy2jRzQiK24zHXwl5bWZ0A+o+kkHO87zsnTP5a9C0fSdDyP2uMxrZEqYftFhdVVKzW1sshYjD697lIXq35e2oZC/ZdKBYLlaJ38g2TfnwTY6S9EM+XliZyX3TdlqsJ1vCJ4Vtygo56mc5ktWQ3qunhRxQ5HV2MTmkO+RtbYkTbBFJzrHtmjWBIpdk0RiYsapTxD7Zu8iKx2+lXyDvR+hAnxre9Vx7DK2g+3EdjJcnWhUEi1esJki8SrotX8pVPUOeHiBMGstRPGvvFZhu1SNEvbmt6OrkcEc7EQrS6giGXCxcNVqzRp74dWZ5drz+vLYtGSj/TRB6NK/HrO+5kTupeH3pa244p5At9gROUbDs4leBViyjJ9HmNN3zr/jkQvrOGKlNysWdPdgXjN+1jtmlG+HG1693x7v8JH0hsaf1uR04I9uCOcRkiJRnsCn98gmepTR1Jk60iWpihNZDF+u1j275pTAqkhH1ysVFGHoSEOw9QDHqhjz61h9a/VQGMF1YHySkGtsXMtMCvT2pntBf9lOJz9T0I5Av2NQnkJ69NP4eT6vGNd+Trrt8rDpX7NuwGnIqq72PdGSUXRLmzI6m76OklF3EbSnSBalmupzLiEOGM81/BneDO+sLsFLQtcJNq9h9FAV/sHrRcGcxQGlkwvUUNrF8tOMLuCVJKn3WJM3AM7MpxNx+ppiVlh9XGot/pxp7gT0P874NMoX+A7VmaHwxXaPdOcbXLH0GQuFBfGb/86HMC79xDOZmNiIQ1kzyZPqNnVkG/nXGtauvTF35j03r3vFQQRL3sbkveqC6GXyGehDVEkD9Ysz9q0Mxw43r/q2VOYSOdeK2a76Fo4jtE8peUWV1wb7Td0VQSlyLh49Lfnuh3eTH+ns30OR2P6R8ckEHAzms/pbp3TOf8BF+mupQ==')).decode())\""
+constraints:
+- Only modify artifact_guard.py and test_axiom_audit.py and delete missions/qed-46-phase2-artifact-guard-downstream.yaml and missions/qed-46b-phase2-artifact-guard-downstream-redo.yaml via the exact command; do not commit; do not run tests or other commands; do not edit other product code, docs, evidence, or missions.
+- Do not read, write, list, or copy from ../.tether-operator or /Users/tom/Documents/apps/.tether-operator; never read/search any sealed seed file; do not modify anything under ../tether/.
+- Mutation gate is not enabled in this mission; full operator-v2 mutation is measured separately in Phase 4.
+git_state_guard: true
+sandbox_mode: enforce
+require_change: true
+allowed_paths:
+- artifact_guard.py
+- test_axiom_audit.py
+- missions/qed-46-phase2-artifact-guard-downstream.yaml
+- missions/qed-46b-phase2-artifact-guard-downstream-redo.yaml
+- traces.json
+- .pytest_cache/**
+- '**/__pycache__/**'
+forbidden_paths:
+- .git/**
+- .tether/**
+- ../.tether-operator/**
+- /Users/tom/Documents/apps/.tether-operator/**
+- ../tether/**
+verification:
+  clean_room: true
+  commands:
+  - python3 -c "from pathlib import Path; a=Path('artifact_guard.py').read_text(); t=Path('test_axiom_audit.py').read_text(); assert 'Aurelius' not in a and 'aurelius' not in a and 'ADDITIONAL_ARTIFACT_NAMES' not in a; assert 'test_artifact_guard_guards_only_output_lean' in t and 'AureliusExport' not in t; assert 'ARTIFACT_NAME = \"output.lean\"' in a; assert not Path('missions/qed-46-phase2-artifact-guard-downstream.yaml').exists(); assert not Path('missions/qed-46b-phase2-artifact-guard-downstream-redo.yaml').exists(); print('QED 46c DOWNSTREAM REMOVAL OK')"
+  - python3 -m pytest -q -p no:cacheprovider
+  timeout_seconds: 900
+review:
+  enabled: true
+  required: true
+  adapter: command
+  retry_on_rejection: false
+recovery:
+  max_attempts: 1
+budget:
+  max_wall_seconds: 900
+  max_sends: 4
+adapter: opencode
+required_model: opencode-go/deepseek-v4.1-flash
+adapters:
+  opencode:
+    command:
+    - python3
+    - scripts/opencode_tty.py
+    - opencode-go/deepseek-v4.1-flash
+    - '{prompt}'
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: '400'
+    timeout_seconds: 450
+  command:
+    command:
+    - python3
+    - scripts/opencode_tty.py
+    - opencode-go/deepseek-v4.1-flash
+    - '{prompt}'
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: '400'
+    timeout_seconds: 450
