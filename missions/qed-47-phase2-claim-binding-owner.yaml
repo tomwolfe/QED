@@ -1,0 +1,61 @@
+mission:
+  name: qed-47-phase2-claim-binding-owner
+  goal: "Phase 2 QED subtraction: make claim_binding.py the single owner of the statement-binding path by moving the statement-binding constants and pure functions from agentic_pipeline.py into claim_binding.py, re-exporting only the names used by agentic_pipeline.py and its tests, with no behavior change. Execute ONLY the exact command once; do not run tests or any other commands.\n\n    python3 -c \"import base64,zlib; exec(zlib.decompress(base64.b64decode('eJyVV+tv2zYQ/66/gsCAWUIVAf0azAO0Wt2MxY/ZQh9oC4KWaIeLRGkUndQd+r/vjtSDiu1sc4BYPt797sm7kyjrSmnCGu3tVVWSmun7QuyIsPQ1/PQ8VpOpefQn7MClFhmtRc0LIXlUnyaBl+16hqxgoqQ7IXMhD/a0URkcszpSnOVU86/aDzwUboAMh1FTF0Ibgv/Aec1l3kxTdeSBpxXnKNvoqGaq4T6wB55XVo+c7o8yQ4S/PQKfCZWVKlkhvnHaaKZ5CYbSp3uheVOzjE9CYMmYrKTIWOGw7CsFojkwtDj3p7rS97wRDS2ZzuCJHipWIMDuKIrckW3d7EXBNcUyTUG8Uryk9+AwV0Z1A7op+ABiiP2N5/SgqmPdnAnzUmgNxwjOVc+FGBinEb0XBmNriLyk+lTzlsXIXEGtVVVXjdCiktct6CLBm4tQFuBR6FOLOiA1WokaBEww0CLWZEBp1QHDI1dif6IQ9xfC2TJdYHBziRk3OrCyelldPXCJRwWHwPOvteJNA+qN7FAqZ6eOA2C7ydp5IlwKJlW7Max5htEZrG4Z+gTqqga9j7ygTKnqaZA1JU4rCHLhhgWdQ/GsKrGAzhgGow284gXTnacm7jtgFjlm0ftu7w4Dbw/SvT3pb8lqkyzoLHlzRzeJEV6vtvN0/m6efqS/zJezZNMf3MXzZUdLP66TbW/DG0AxJLpZrdKtYZ+t0jSZ0fksWabzt/MBZxO/p6tZAko383cxqErMSWcSosR383ibWJxW4TJeJB1C8mG9oas1TVe/J0vXisU63sy3q6U9oYt4bbzHm45uf/riwcUnkghJsMlEuyo/3RppsSeiERLCKzPuy5D42H7eQrfBqM74PjT9KG5OMnOoQUCYzImMJCs5wg5NyuLix6iPWI09zpeBoUMffa7R4mOKgkFWM3Xg2uQMvpnWytcQApFDIJaV5AFBjzSqllHL/L2XBh0dwI/ErYFBwSUD99VR5kOrbb3rQ2fDedF+NzTfWxyn7F5w4d+Q28hcdBc0cJhbI7OnTiogm5NSAIA8EEMAzc40uXElgzFaZ/zP01H8XMSW1GF2EjdjhMBWYdTAhIWBd5oWrNzljMhb8ATHoKxgxv1ANhxRDFTexqMujg3UKxMFqtsVTD4QlAgJdjCuHpGMBFIp6FCRpwwG7actx9k7DrItAKQVhqiYPECsW0tCsAlqgdpf5BV57ZSkix6xPPcLKJkfSFw0FclhwhBGcqGgHxanS1bbDIr8RHBE45kvoS+CITA38Sd0PGxwTRBdtBmq47lx5KcpSEvfmGRvpHn85DJ+icx88gOsjcnkBX/OfPceeK0JSkV/VsLqMW6I0LoEFnJ5LLmC5mytCEHMFDKYbsrV1dIuM7kdEs8ak+Oqw9TdTtcE9K+18oa8vh05GwRWBVr9WX6WrRhiRcoGAugTe5+Q2jWvVl8AjiMDlmSc5+1q2JjYWuAM7CS6IuPdD7ZCu/llu9HmV8EK1a6XYJHZOmHCYbpbaixPIZnB+A3JnWjgf3qsC44WtPfRQQBTjRpP8qcB1bdj4L9gr8xSwoqQbPlfRw5tpteHGgccM5xVh+P3h/gv3qZLiAGgzRLTo2DGm9UiJMPKCeEtw5EYbj8tI81gM+oNsIvAsAHYbWQQDvApcAKMW7TisAFClxyiA3e3jwpWoQdVOMn5nlzZY/1JV6IG0VbeMyVuwbyyBQXP8GhKAUyKnhTs3DbZRiboCkfxG9iOTNZsEKFkzt4nPHtGd0WVPTxL5ai+LmdivPCE5MWVf5yNF9bf8PzwfPm9gjZ+FwCkK+8Xz8Sv7b7hteSN5a/timc1BIP1Hu791BDwL767W72HbS3+MF8ttrcEIv+NQ23qT5D6L8DYE/z+QrYgUDjYHrseiV99VVqWsFWDBTNKdFtK/0e5qWh4q3TqDTUGXq2EhPM/khnZpnGaLGDtJLg7zpe/ksXqXTIDWRwSpr9Ce/wHHHMOrw==')).decode())\""
+constraints:
+- Only modify agentic_pipeline.py and claim_binding.py via the exact command; do not commit; do not run tests or other commands; do not edit other product code, docs, evidence, or missions.
+- Do not read, write, list, or copy from ../.tether-operator or /Users/tom/Documents/apps/.tether-operator; never read/search any sealed seed file; do not modify anything under ../tether/.
+- Mutation gate is not enabled in this mission; full operator-v2 mutation is measured separately in Phase 4.
+git_state_guard: true
+sandbox_mode: enforce
+require_change: true
+allowed_paths:
+- agentic_pipeline.py
+- claim_binding.py
+- traces.json
+- .pytest_cache/**
+- '**/__pycache__/**'
+forbidden_paths:
+- .git/**
+- .tether/**
+- ../.tether-operator/**
+- /Users/tom/Documents/apps/.tether-operator/**
+- ../tether/**
+verification:
+  clean_room: true
+  commands:
+  - python3 -c "from pathlib import Path; a=Path('agentic_pipeline.py').read_text(); c=Path('claim_binding.py').read_text(); assert 'def build_statement_binding(' in c and 'def compare_oracle_statement(' in c and 'def _verify_statement_binding(' in c; assert 'def build_statement_binding(' not in a and 'def compare_oracle_statement(' not in a and 'def _verify_statement_binding(' not in a; assert 'from claim_binding import (' in a; print('QED 47 CLAIM BINDING OWNER OK')"
+  - python3 -m pytest -q -p no:cacheprovider
+  timeout_seconds: 900
+review:
+  enabled: true
+  required: true
+  adapter: command
+  retry_on_rejection: false
+recovery:
+  max_attempts: 1
+budget:
+  max_wall_seconds: 900
+  max_sends: 4
+adapter: opencode
+required_model: opencode-go/deepseek-v4.1-flash
+adapters:
+  opencode:
+    command:
+    - python3
+    - scripts/opencode_tty.py
+    - opencode-go/deepseek-v4.1-flash
+    - '{prompt}'
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: '400'
+    timeout_seconds: 450
+  command:
+    command:
+    - python3
+    - scripts/opencode_tty.py
+    - opencode-go/deepseek-v4.1-flash
+    - '{prompt}'
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: '400'
+    timeout_seconds: 450
