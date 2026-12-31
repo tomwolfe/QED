@@ -4163,65 +4163,6 @@ def test_the_cli_writes_the_audit_trail_and_the_artifact(tmp_path) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_the_lean_rendering_makes_implicit_products_explicit() -> None:
-    """``2ab`` is a product in the input language and a product in Lean --
-    but Lean needs the ``*``."""
-    from agentic_pipeline import to_lean_expression
-    assert to_lean_expression("2ab = 2 * a * b") == "((2 * a) * b) = ((2 * a) * b)"
-    assert to_lean_expression("ab = a * b") == "(a * b) = (a * b)"
-    assert to_lean_expression("2a = 2 * a") == "(2 * a) = (2 * a)"
-
-
-def test_the_lean_rendering_expands_the_latex_macros() -> None:
-    """The macros are part of the input language; Lean knows none of them."""
-    from agentic_pipeline import to_lean_expression
-    assert to_lean_expression(r"\frac{a}{b} = c") == "(a / b) = c"
-    assert to_lean_expression(r"a \cdot b = c") == "(a * b) = c"
-    assert to_lean_expression(r"a \le b") == "a ≤ b"
-    assert to_lean_expression(r"a^{2} = b") == "(a ^ 2) = b"
-    assert to_lean_expression(r"x_{1} = 4") == "x_1 = 4"
-
-
-def test_the_lean_rendering_keeps_a_qualified_application_an_application() -> None:
-    """``Nat.succ 0`` is an APPLICATION in Lean, not a product.
-
-    The parser reads the MVP language, where juxtaposition is a product;
-    Lean's qualified names are functions, so the rendering must not turn
-    the application into ``Nat.succ * 0`` -- a term Lean rejects.  An
-    EXPLICIT product stays a product: the two spellings are different
-    statements and must not collapse into one.
-    """
-    from agentic_pipeline import to_lean_expression
-    assert to_lean_expression("Nat.succ 0 = 1") == "Nat.succ 0 = 1"
-    assert to_lean_expression("Nat.succ * 0 = 1") == "(Nat.succ * 0) = 1"
-
-
-def test_the_lean_rendering_spells_not_equal_the_way_lean_does() -> None:
-    """Lean has no ``!=`` operator; it spells "not equal" ``≠``."""
-    from agentic_pipeline import to_lean_expression
-    assert to_lean_expression("x != y") == "x ≠ y"
-
-
-def test_the_lean_rendering_leaves_a_plain_statement_alone() -> None:
-    """A statement that is already Lean must reach Lean unchanged."""
-    from agentic_pipeline import to_lean_expression
-    expected = {
-        "0 = 0": "0 = 0",
-        "x + 0 = x": "(x + 0) = x",
-        "-1 + 1 = 0": "((-1) + 1) = 0",
-        "3 * (5 - 4 / 2) = 3 * 5 - 3 * 4 / 2":
-            "(3 * (5 - (4 / 2))) = ((3 * 5) - ((3 * 4) / 2))",
-        "-6 + 9 + -13 + 4 + 6 + 0 = 0":
-            "((((((-6) + 9) + (-13)) + 4) + 6) + 0) = 0",
-        "Q * (C_p - C_tissue / Kp) = Q * C_p - Q * C_tissue / Kp":
-            "(Q * (C_p - (C_tissue / Kp))) = ((Q * C_p) - ((Q * C_tissue) / Kp))",
-        "dA_liver/dt = Q * (C_p - C_liver / Kp)":
-            "dA_liver/dt = (Q * (C_p - (C_liver / Kp)))",
-    }
-    for expression, canonical in expected.items():
-        assert to_lean_expression(expression) == canonical, expression
-
-
 def test_the_generated_theorem_is_the_statement_the_user_wrote() -> None:
     """The theorem must carry the RENDERED statement, not the raw text."""
     from agentic_pipeline import LeanAgenticPipeline

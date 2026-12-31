@@ -297,37 +297,6 @@ def _reading_is_faithful(node: Optional[ASTNode]) -> bool:
 # ---------------------------------------------------------------------------
 
 
-def to_lean_expression(expression: str) -> str:
-    """Render *expression* as the canonical Lean statement from its AST.
-
-    This is a compatibility wrapper around the strict parser and the
-    canonical AST printer.  Unsupported, bare, malformed, or unknown-macro
-    input fails closed with a ``ValueError`` instead of being interpolated
-    as text.
-    """
-    node, _free_vars, parse_error = parse_statement_strict(expression)
-    if parse_error is not None or node is None:
-        raise ValueError(
-            parse_error or f"unsupported statement: {expression!r}"
-        )
-    if isinstance(node, ODE):
-        rhs = ast_to_lean(node.rhs)
-        if rhs is None:
-            raise ValueError(
-                f"unsupported statement: cannot render canonical Lean for "
-                f"{expression!r}"
-            )
-        rendered = 'd' + node.var + '/dt = ' + rhs
-    else:
-        rendered = ast_to_lean(node)
-    if rendered is None:
-        raise ValueError(
-            f"unsupported statement: cannot render canonical Lean for "
-            f"{expression!r}"
-        )
-    return rendered
-
-
 # ---------------------------------------------------------------------------
 # Tactic policy.
 #
