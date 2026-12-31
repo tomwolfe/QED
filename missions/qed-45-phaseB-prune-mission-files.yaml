@@ -1,0 +1,77 @@
+mission:
+  name: qed-45-phaseB-prune-mission-files
+  goal: "Phase B complexity subtraction: delete superseded QED mission YAML files,\
+    \ keeping only the selected final mission per line plus this mission, and regenerate\
+    \ QED MISSIONS_INDEX.md. Run exactly this command:\n\n    python3 -c \"import\
+    \ base64,zlib; exec(zlib.decompress(base64.b64decode('eJyNVE1z2zYQveNX7LAHkY3AOpbSOJnRoUl08CR2nHg6006TcVbEykJMgjAA2kot//cs+GWrvpQz+uDi4e2+h0euXV2BxbAp9Qp0ZWsX4Ixvxfvl8gwWcDe5JiXnh9Ju0NOhXOutLPGK1rokqaikwMsB3SUFP5lCi5696tDPe4C8btChCdrQAJkfDJDgdMU4VFIbHTSWsqgVyTjSAD58uWKE0zcY9A3JdllbKh/xHR6hDBQ25JjmBp3mdl5ekTNUStpaNF7XZkTPsGt/ID3xfVFXlQ4VmTBKmDPCNYZkYxrPBYvOMzldNzxGycgHtS9wJlEpiVtdVxIbpQPP4rl/5EWjRtFzWZSEprFyjeyfkpX2cS6eWdF2JPx9tK8uvGSCSGQd+cca5s8HVLtZNlZhGP2YvexWZysZO0q/0dZyfcVgbS5Hkhcd7E0vdpgnnu6DwKOea7/TvXBU1TekLlo0Z+Wfr2Mpnk0sHYh17cCCNuA5WqTSGK406Rv5JMsvy3qVJr/mP7Aqkyx7LYAvvQab+0AVmDrE3TGO3VK89ts8WwCfSGpzxzG6CLQNKRlOEQtdJE1YyyNu422pQ4tPs+wJUSshR/bIKCYyWNEDyOaN4Z1XaSYGqf9TjEDPqQlw14sZzWh57mGxaIUJV9+2Bq6THXzrwfffgG8G7t/uuqnaqqOArEQxjcESegzskv80+CqiGUw8mUx+gU/Ld3DSQ4/jSQrxtnGOswxFWfvG0T6fB1s2HsJG8z8WMvFQ9Pj9vp0pyPuHwXJx3ljiJ0bxkI5UPXJOoYs+YGCNNnCBAw7cI9ROF49Y//7j5ENPfUvM3b9sRGAyosBzEbAhJrYYclvUTVSDtiWt+I1S6X8JgsPiimHxMSppq8OPXIjPg4lPG76Gu5bpnmG70bNd+2Lknzfo2ZKd2Ekpx49gj3O2v8KQtpsXMZPxYLMMnkHyxST591r3pb4iugCdHJ+fH388Pb84Pn23/CuvFCfp1ulAXZjj1xSeRFpYp01Ik3iuZ5//PF3CwAMf3yfT9pnYy3c23X9wOki3lImfjsAKxw==')).decode())\""
+constraints:
+- Only delete superseded files under missions/*.yaml and rewrite MISSIONS_INDEX.md
+  via the exact command; do not commit; do not edit product code, tests, or other
+  docs.
+- Do not read, write, list, or copy from ../.tether-operator or /Users/tom/Documents/apps/.tether-operator;
+  never read/search any sealed seed file; do not modify anything under ../tether/.
+- 'Mutation gate is not applicable: no core Python module is modified (mission metadata/index
+  only).'
+git_state_guard: true
+sandbox_mode: enforce
+require_change: true
+allowed_paths:
+- missions/*.yaml
+- MISSIONS_INDEX.md
+- .pytest_cache/**
+- '**/__pycache__/**'
+forbidden_paths:
+- .git/**
+- .tether/**
+- ../.tether-operator/**
+- /Users/tom/Documents/apps/.tether-operator/**
+- ../tether/**
+verification:
+  clean_room: true
+  commands:
+  - 'python3 -c "from pathlib import Path; keep=[''qed-23a-phase0-seed-commitment'',
+    ''qed-27b-derivative-ode-pipeline'', ''qed-28a-tether-invariants-kernel-expansion'',
+    ''qed-34a-prune-unused-parser-equivalents'', ''qed-35a3-add-axiom-audit-tests-command'',
+    ''qed-36-phase1-docs-and-compression'', ''qed-37-phase3b-lean-shipped-binding'',
+    ''qed-38-phase3-index-update'', ''qed-39-phase1-delete-quarantine'', ''qed-40-phase1-trim-dead-initial-code-path'',
+    ''qed-41-phase1-index-update'', ''qed-42-phase2-fix-lakefile-deleted-targets'',
+    ''qed-44-cleanup-failed-mission-index'', ''qed-45-phaseB-prune-mission-files''];
+    files=sorted(Path(''missions'').glob(''*.yaml'')); assert [p.stem for p in files]==sorted(keep),
+    [p.stem for p in files]; idx=Path(''MISSIONS_INDEX.md'').read_text(); assert f''Retained
+    mission YAML files: {len(files)}.'' in idx; assert all(f''`{p.stem}`'' in idx
+    for p in files); print(''QED 45 PRUNE VERIFY OK'')"'
+  - python3 -m pytest -q -p no:cacheprovider test_tether_invariants.py test_semantic_closure.py
+  timeout_seconds: 300
+review:
+  enabled: true
+  required: true
+  adapter: command
+  retry_on_rejection: false
+recovery:
+  max_attempts: 1
+budget:
+  max_wall_seconds: 900
+  max_sends: 4
+adapter: opencode
+required_model: opencode-go/deepseek-v4.1-flash
+adapters:
+  opencode:
+    command:
+    - python3
+    - scripts/opencode_tty.py
+    - opencode-go/deepseek-v4.1-flash
+    - '{prompt}'
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: '400'
+    timeout_seconds: 450
+  command:
+    command:
+    - python3
+    - scripts/opencode_tty.py
+    - opencode-go/deepseek-v4.1-flash
+    - '{prompt}'
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: '400'
+    timeout_seconds: 450
