@@ -1,0 +1,63 @@
+mission:
+  name: qed-57b-phase3-dead-code-cleanup-redo
+  goal: "Phase 3 QED dead-code deletion redo: delete the unused TRACE_NAME constant and comment from artifact_guard.py, the unused top-level tempfile import from lean_invocation.py, and the unused json and Path imports from agentic_pipeline.py, with no behavior change; delete the failed precursor mission YAML. Execute ONLY the exact command once.\n\n    python3 -c \"import base64,zlib; exec(zlib.decompress(base64.b64decode('eJydUk2P0zAQvftXjJaDU6kNILRaaRGHqM1hRdktq+WAhFSZZNIOOLaxJ7D994ybfqhICImcYr958948D/XBR4a0S6qLvodgeGvpK9B4v5KjMvBu/1NoE5k60/B6M5jYlmGnJ8qeUIvGrcn99I1h8m6Ew5m8QcfUrAMFtORwxFs07amkp5SEmV7+wHZ2fTMLW5PwzSzXzBrf4qzJGkMod6a3QqYOMlbiMyVOxeRWgXz7q8GJxvdiX6OfHqt5vb6vPtQanGcgB6aMUrZmfOYjL0RyXOiP9QKub2C+rKv7Tyuolo91tfgM1Wq1vKsXopprJbCsysWriUri/6Kd8jbPpLV+cQtPWwQztMTA0ZAFlnMyPUIcHPyKxJhKgDsxlWBDTBvnI7ZTSB6E0xiXDbcUeaekW2ZzRHybQWE46dTCFiOCd3YH7KH1zdBL1PvaYCiC70BeDvPLpVKdwxCPV2KqEQffkndXSinxrExKKG+fh5CgkjLl3uY4XJJBgxVOIfhUZpzC68mYgb3IoPMR8jPnHoU+7BNjHzqy+MXp6SH1g9qxNI3xSruzUsaOUspeuBmVw7+V84BZFfTf9lzQ/7QU/rB0uUgLWR+YPyzq00o9vJct+g0ooBn0')).decode())\""
+constraints:
+- Only modify artifact_guard.py, lean_invocation.py, agentic_pipeline.py, and delete missions/qed-57-phase3-dead-code-cleanup.yaml via the exact command; do not commit; do not run tests or other commands; do not edit other product code, docs, evidence, or missions.
+- Do not read, write, list, or copy from ../.tether-operator or /Users/tom/Documents/apps/.tether-operator; never read/search any sealed seed file; do not modify anything under ../tether/.
+- Mutation gate is not enabled in this mission; full operator-v2 mutation is measured separately in Phase 4.
+git_state_guard: true
+sandbox_mode: enforce
+require_change: true
+allowed_paths:
+- artifact_guard.py
+- lean_invocation.py
+- agentic_pipeline.py
+- missions/qed-57-phase3-dead-code-cleanup.yaml
+- traces.json
+- .pytest_cache/**
+- '**/__pycache__/**'
+forbidden_paths:
+- .git/**
+- .tether/**
+- ../.tether-operator/**
+- /Users/tom/Documents/apps/.tether-operator/**
+- ../tether/**
+verification:
+  clean_room: true
+  commands:
+  - python3 -c "from pathlib import Path; a=Path('artifact_guard.py').read_text(); l=Path('lean_invocation.py').read_text(); p=Path('agentic_pipeline.py').read_text(); assert 'TRACE_NAME' not in a; h=l.split('class LeanInvocationMixin',1)[0]; assert 'import tempfile' not in h; assert 'import json\n' not in p and 'from pathlib import Path\n' not in p; assert not Path('missions/qed-57-phase3-dead-code-cleanup.yaml').exists(); print('QED 57b CLEANUP OK')"
+  - python3 -m pytest -q -p no:cacheprovider
+  timeout_seconds: 900
+review:
+  enabled: true
+  required: true
+  adapter: command
+  retry_on_rejection: false
+recovery:
+  max_attempts: 1
+budget:
+  max_wall_seconds: 900
+  max_sends: 4
+adapter: opencode
+required_model: opencode-go/deepseek-v4.1-flash
+adapters:
+  opencode:
+    command:
+    - python3
+    - scripts/opencode_tty.py
+    - opencode-go/deepseek-v4.1-flash
+    - '{prompt}'
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: '400'
+    timeout_seconds: 450
+  command:
+    command:
+    - python3
+    - scripts/opencode_tty.py
+    - opencode-go/deepseek-v4.1-flash
+    - '{prompt}'
+    env:
+      OPENCODE_MODEL: opencode-go/deepseek-v4.1-flash
+      OPENCODE_TTY_TIMEOUT: '400'
+    timeout_seconds: 450
